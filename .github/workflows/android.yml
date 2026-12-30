@@ -9,7 +9,10 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
-      # GitHub-hosted Ubuntu runners already ship Android SDK command-line tools.
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools
+          log-accepted-android-sdk-licenses: false
       - run: sdkmanager "platforms;android-35" "build-tools;35.0.0" "ndk;27.2.12479018" "cmake;3.22.1"
       - run: rustup target add aarch64-linux-android && cargo install cargo-ndk --version 3.5.4 --locked
       - run: scripts/build-native.sh
