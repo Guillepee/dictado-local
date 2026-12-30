@@ -1,0 +1,23 @@
+# Decisiones
+
+- Local-first: la inferencia reside exclusivamente en el equipo. El audio no viaja a servidor.
+- Android como primer cliente (Kotlin + JNI); escritorio después.
+- SpeechEngine es el límite entre motor y aplicación. Los paquetes compatibles con un runtime pueden cambiarse mediante datos; nuevos formatos/runtime requieren un adaptador y una versión de app. No se ejecutará código descargado arbitrariamente.
+- Sin servidor en MVP. Sincronización optativa de diccionario, preferencias e historial (solo texto) se evaluará más adelante.
+- No guardar grabaciones por defecto. Los modelos son archivos privados. Evitar campos de contraseña, no enviar mensajes automáticamente.
+
+## Camino hacia MVP diario
+
+1. Compilar y probar APK arm64 en Moto G56; medir latencia, RAM, exactitud en español rioplatense.
+2. Cambiar inferencia batch por sesión streaming y conservar modelos cargados; cancelación y manejo de ciclo de vida.
+3. UI global propia con AccessibilityService, botón de dictado y permisos explícitos, preservar texto y selección. Evaluar alternativa IME. Validar Android 13–16 y restricciones de micrófono/foreground.
+4. Gestor de paquetes: manifiesto (motor, versión, licencia, hash, idioma), importación atómica, catálogo, activación y eliminación; preferencia local.
+5. Diccionario: bias del motor cuando compatible, reglas de reemplazo optativas y no destructivas.
+6. Escritorio y sincronización opcional, sin inferencia remota.
+
+## Criterios de aceptación
+
+- Modo avión: transcripción en español sin red ni audio persistido.
+- 20 dictados reales de 5–60 s, términos técnicos incluidos. Medir WER y p50/p95 desde detener a texto final; objetivo p95 < 1 s con streaming, sujeto a benchmark.
+- Inserción en aplicación destino sin pérdida de texto ni cambios en campos sensibles.
+- Cambiar entre dos paquetes compatibles sin reinstalar; si son motores incompatibles, nuevo adaptador independiente.

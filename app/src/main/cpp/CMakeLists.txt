@@ -1,0 +1,8 @@
+cmake_minimum_required(VERSION 3.22.1)
+project(dictado_native C)
+set(DEPS "${CMAKE_CURRENT_LIST_DIR}/../../../../native-deps")
+add_library(tinyasr STATIC IMPORTED)
+set_target_properties(tinyasr PROPERTIES IMPORTED_LOCATION "${DEPS}/tinyasr/target/aarch64-linux-android/release/libtinyasr.a")
+add_library(dictado_native SHARED bridge.c)
+target_include_directories(dictado_native PRIVATE "${DEPS}/tinyasr/include")
+target_link_libraries(dictado_native PRIVATE tinyasr log android dl m)

@@ -1,0 +1,147 @@
+package com.localdictation.app
+
+import android.Manifest
+import android.app.Activity
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.media.AudioFormat
+import android.media.AudioRecord
+import android.media.MediaRecorder
+import android.os.Bundle
+import android.widget.*
+import java.io.File
+import java.io.BufferedInputStream
+import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.zip.GZIPInputStream
+
+class MainActivity : Activity() {
+    private val executor = Executors.newSingleThreadExecutor()
+    private val recording = AtomicBoolean(false)
+    private var busy = false
+    private var destroyed = false
+    private lateinit var status: TextView
+    private lateinit var record: Button
+    private lateinit var result: EditText
+    private lateinit var language: EditText
+    private lateinit var models: ModelFiles
+    private lateinit var modelButton: Button
+    private lateinit var vadButton: Button
+    private val registry = EngineRegistry(listOf(TinyAsrEngine()))
+    private val prefs by lazy { getSharedPreferences("dictation", MODE_PRIVATE) }
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        val dir = File(filesDir, "models").apply { mkdirs() }
+        models = ModelFiles(File(dir, "asr.tzf"), File(dir, "vad.onnx"))
+        val layout = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            val p = (24 * resources.displayMetrics.density).toInt()
+            setPadding(p,p,p,p)
+        }
+        fun label(s: String) = TextView(this).apply { text = s; textSize = 16f }
+        fun button(s: String, cb: () -> Unit) = Button(this).apply { text = s; setOnClickListener { cb() } }
+        layout.addView(label("Dictado Local").apply { textSize = 28f })
+        layout.addView(label("Motor: TinyASR · Audio procesado en este dispositivo"))
+        modelButton = button("Importar / reemplazar modelo ASR") { pick(1) }
+        vadButton = button("Importar / reemplazar VAD") { pick(2) }
+        layout.addView(modelButton); layout.addView(vadButton)
+        language = EditText(this).apply { hint = "Idioma (es, en...)"; setSingleLine(true); setText(prefs.getString("language", "es")) }
+        layout.addView(language)
+        record = button("Grabar") { if (recording.get()) { recording.set(false); record.isEnabled = false } else start() }
+        layout.addView(record)
+        status = label(""); layout.addView(status)
+        result = EditText(this).apply { hint = "El texto aparecerá aquí"; minLines = 4; gravity = android.view.Gravity.TOP }
+        layout.addView(result)
+        layout.addView(button("Copiar texto") {
+            (getSystemService(CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(ClipData.newPlainText("Dictado", result.text.toString()))
+        })
+        setContentView(ScrollView(this).apply { addView(layout) })
+        settingsState()
+    }
+    private fun settingsState() {
+        record.isEnabled = !busy && models.acoustic.isFile && models.vad.isFile
+        modelButton.isEnabled = !busy; vadButton.isEnabled = !busy; language.isEnabled = !busy
+        status.text = if (models.acoustic.isFile && models.vad.isFile) "Modelos instalados. Listo para probar." else "Importá los archivos TinyASR .tzf y Silero VAD .onnx (se acepta .gz)."
+    }
+    private fun pick(which: Int) {
+        startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).apply { type = "*/*"; addCategory(Intent.CATEGORY_OPENABLE) }, which)
+    }
+    @Deprecated("Legacy activity result")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode,resultCode,data)
+        if (resultCode != RESULT_OK || requestCode !in 1..2) return
+        val uri = data?.data ?: return
+        val target = if (requestCode == 1) models.acoustic else models.vad
+        busy = true; settingsState(); status.text = "Importando..."
+        executor.execute {
+            val tmp = File(target.parentFile, target.name + ".tmp")
+            val error = runCatching {
+                val input = requireNotNull(contentResolver.openInputStream(uri))
+                BufferedInputStream(input).use { raw ->
+                    raw.mark(2); val gz = raw.read() == 31 && raw.read() == 139; raw.reset()
+                    val decoded = if (gz) GZIPInputStream(raw) else raw
+                    decoded.use { stream ->
+                        tmp.outputStream().use { out ->
+                            val buf = ByteArray(65536); var total = 0L
+                            while (true) {
+                                val n = stream.read(buf); if (n < 0) break
+                                total += n; require(total <= 256L * 1024 * 1024) { "Archivo demasiado grande" }
+                                out.write(buf, 0, n)
+                            }
+                            require(total > 0) { "Archivo vacío" }
+                        }
+                    }
+                }
+                check(tmp.renameTo(target)) { "No se pudo instalar el archivo" }
+            }.exceptionOrNull()
+            tmp.delete()
+            runOnUiThread { if (!destroyed) { busy = false; settingsState(); error?.let { status.text = "Error: ${it.message}" } } }
+        }
+    }
+    private fun start() {
+        if (busy) return
+        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), 10); return
+        }
+        val lang = language.text.toString().trim().ifBlank { "es" }
+        prefs.edit().putString("language",lang).apply()
+        busy = true; recording.set(true); settingsState(); record.isEnabled = true
+        record.text = "Terminar"; status.text = "Escuchando... (máximo 60 s)"
+        executor.execute {
+            val outcome = runCatching {
+                val min = AudioRecord.getMinBufferSize(16000,AudioFormat.CHANNEL_IN_MONO,AudioFormat.ENCODING_PCM_16BIT)
+                check(min > 0) { "Audio no compatible" }
+                val audio = AudioRecord(MediaRecorder.AudioSource.VOICE_RECOGNITION,16000,AudioFormat.CHANNEL_IN_MONO,
+                    AudioFormat.ENCODING_PCM_16BIT,maxOf(min,4096))
+                val pcm = FloatArray(16000 * 60)
+                var total = 0
+                try {
+                    check(audio.state == AudioRecord.STATE_INITIALIZED) { "Micrófono no disponible" }
+                    audio.startRecording()
+                    val buf = ShortArray(1024)
+                    while (recording.get() && total < pcm.size) {
+                        val n = audio.read(buf,0,minOf(buf.size,pcm.size-total))
+                        check(n >= 0) { "Error de grabación: $n" }
+                        for (i in 0 until n) pcm[total++] = buf[i] / 32768f
+                    }
+                } finally {
+                    if (audio.recordingState == AudioRecord.RECORDSTATE_RECORDING) audio.stop()
+                    audio.release(); recording.set(false)
+                }
+                runOnUiThread { if (!destroyed) { record.isEnabled = false; status.text = "Transcribiendo localmente..." } }
+                registry.get("tinyasr").transcribe(pcm.copyOf(total),lang,models)
+            }
+            runOnUiThread {
+                if (!destroyed) {
+                    recording.set(false); busy = false; record.text = "Grabar"; settingsState()
+                    outcome.onSuccess { result.setText(it); status.text = if (it.isBlank()) "No se detectó voz." else "Transcripción terminada." }
+                        .onFailure { status.text = "Error: ${it.message ?: it.javaClass.simpleName}" }
+                }
+            }
+        }
+    }
+    override fun onPause() { recording.set(false); super.onPause() }
+    override fun onDestroy() { destroyed = true; recording.set(false); executor.shutdown(); super.onDestroy() }
+}
