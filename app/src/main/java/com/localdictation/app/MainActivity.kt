@@ -132,7 +132,7 @@ class MainActivity : Activity() {
             })
         }
         centered(ImageView(this).apply {
-            setImageResource(R.drawable.voice_mark); setColorFilter(blue)
+            setImageResource(R.drawable.voice_mark_header); setColorFilter(blue)
             importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
         }, dp(52), dp(52))
         centered(label("Voice").apply {
