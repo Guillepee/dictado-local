@@ -11,7 +11,7 @@ done
 gh auth status >/dev/null 2>&1 || { echo "Primero ejecutá gh auth login." >&2; exit 1; }
 # Do not replace an already configured signer if its original key is not on this PC.
 existing="$(gh secret list --repo "$repo")"
-if [[ ! -f "$key" ]] && grep -qE '^DICTADO_KEYSTORE_(BASE64|PASSWORD)[[:space:]]' <<< "$existing"; then
+if [[ ! -f "$key" ]] && grep -qE '^DICTADO_SIGNING_KEYSTORE_(BASE64|PASSWORD)[[:space:]]' <<< "$existing"; then
   echo "Ya existe una clave de firma en GitHub. Recuperá la copia original; no generes otra." >&2
   exit 1
 fi
@@ -45,8 +45,8 @@ if [[ -n "$prior" && "$prior" != "$fingerprint" ]]; then
 fi
 # Pin the public fingerprint first so a partial setup is safe to retry with the same key.
 gh variable set DICTADO_CERT_SHA256 --repo "$repo" --body "$fingerprint"
-base64 -w0 "$key" | gh secret set DICTADO_KEYSTORE_BASE64 --repo "$repo"
-printf '%s' "$DICTADO_KEYSTORE_PASSWORD" | gh secret set DICTADO_KEYSTORE_PASSWORD --repo "$repo"
+base64 -w0 "$key" | gh secret set DICTADO_SIGNING_KEYSTORE_BASE64 --repo "$repo"
+printf '%s' "$DICTADO_KEYSTORE_PASSWORD" | gh secret set DICTADO_SIGNING_KEYSTORE_PASSWORD --repo "$repo"
 unset DICTADO_KEYSTORE_PASSWORD
 echo "Firma configurada. Copia de seguridad: $key (guardala fuera del repositorio)."
 echo "Huella pública: $fingerprint"

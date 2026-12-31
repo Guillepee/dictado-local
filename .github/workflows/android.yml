@@ -60,8 +60,8 @@ jobs:
         if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
         id: sign
         env:
-          DICTADO_KEYSTORE_BASE64: ${{ secrets.DICTADO_KEYSTORE_BASE64 }}
-          DICTADO_KEYSTORE_PASSWORD: ${{ secrets.DICTADO_KEYSTORE_PASSWORD }}
+          DICTADO_KEYSTORE_BASE64: ${{ secrets.DICTADO_SIGNING_KEYSTORE_BASE64 }}
+          DICTADO_KEYSTORE_PASSWORD: ${{ secrets.DICTADO_SIGNING_KEYSTORE_PASSWORD }}
           DICTADO_CERT_SHA256: ${{ vars.DICTADO_CERT_SHA256 }}
         run: |
           if [[ -z "$DICTADO_KEYSTORE_BASE64" && -z "$DICTADO_KEYSTORE_PASSWORD" && -z "$DICTADO_CERT_SHA256" ]]; then

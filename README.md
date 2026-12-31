@@ -28,7 +28,7 @@ En la aplicación pulsar **Descargar modelos necesarios** o descargar TinyASR y 
 
 ## Firma estable de distribución
 
-Los APK de depuración siguen siendo para pruebas y no son actualizables entre runners. La firma de distribución usa una clave PKCS12 permanente, propiedad del usuario, y se configura una sola vez desde un PC de confianza con Java 17, OpenSSL y GitHub CLI autenticado. Desde el repositorio ejecutá:
+Los APK de depuración siguen siendo para pruebas y no son actualizables entre runners. La firma de distribución usa una clave PKCS12 permanente, propiedad del usuario. En este repositorio ya se registró mediante GitHub Actions Secrets y la huella pública del certificado. No regenerar una clave si ya está configurada. Para una instalación nueva e independiente del repositorio, desde un PC de confianza con Java 17, OpenSSL y GitHub CLI autenticado se puede ejecutar:
 
     bash scripts/setup-signing.sh
 
