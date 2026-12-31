@@ -2,22 +2,21 @@
 
 Proyecto personal de dictado offline, Android primero. No necesita servidor, cuenta ni suscripción. Nombre de trabajo provisional.
 
-## Estado: primer incremento (0.1.0, no validado en dispositivo)
+## Estado: 0.2.0 (descarga de modelos)
 
 - Captura PCM mono 16 kHz desde micrófono, máximo 60 segundos.
 - Selección explícita de idioma e importación/reemplazo de archivos TinyASR TZF y Silero VAD ONNX, incluidos GZIP.
 - Interfaz SpeechEngine + registro; primer adaptador TinyASR mediante JNI y API C real.
 - Transcripción local de una grabación completa, texto editable y copia manual.
-- Sin permiso INTERNET ni almacenamiento de audio en disco. No hay backend.
+- Sin almacenamiento de audio en disco. No hay backend. El permiso INTERNET se utiliza únicamente para descargar modelos desde Hugging Face.
 
-Aún no es sustituto diario de Wispr Flow: faltan integración global Android, streaming, caché de modelos, catálogo de motores, diccionario y pruebas de calidad. No se ha compilado ni ejecutado en Android todavía.
+Aún no es sustituto diario de Wispr Flow: faltan integración global Android, streaming, caché de modelos, catálogo de motores, diccionario y pruebas de calidad. La versión 0.1.0 compiló y fue probada por el usuario en un Moto G56: reconocimiento rápido y funcional. Se observó puntuación excesiva en pausas breves; queda para una iteración posterior.
 
 ## Preparar modelos
 
-Descargar el paquete compatible con español y Silero VAD desde el repositorio oficial:
-https://huggingface.co/TelegramMessenger/TinyASR/tree/main/models
-En la app importar el archivo TZF (o TZF.GZ) y silero_vad.onnx (o .gz). Seleccionar es.
-La importación actual permite reemplazar los archivos, no verifica su formato antes del primer uso.
+En la aplicación pulsar **Descargar modelos necesarios** o descargar TinyASR y Silero VAD individualmente. La descarga es desde el repositorio oficial de TelegramMessenger/TinyASR; comprueba SHA-256 del archivo comprimido y reemplaza el modelo solo después de validar y descomprimir por completo. También se mantiene la importación manual. Seleccionar `es` para español. Una vez instalados los modelos, el dictado no necesita conexión.
+
+Los APK de depuración de distintos runners pueden tener certificados diferentes; si Android no permite actualizar, deberá reinstalarse la app y volver a descargar los modelos. La firma estable se abordará antes de una distribución regular.
 
 ## Compilar (Linux / Android Studio)
 

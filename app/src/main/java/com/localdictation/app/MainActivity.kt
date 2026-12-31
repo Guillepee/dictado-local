@@ -21,7 +21,7 @@ class MainActivity : Activity() {
     private val executor = Executors.newSingleThreadExecutor()
     private val recording = AtomicBoolean(false)
     private var busy = false
-    private var destroyed = false
+    @Volatile private var destroyed = false
     private lateinit var status: TextView
     private lateinit var record: Button
     private lateinit var result: EditText
@@ -29,6 +29,9 @@ class MainActivity : Activity() {
     private lateinit var models: ModelFiles
     private lateinit var modelButton: Button
     private lateinit var vadButton: Button
+    private lateinit var downloadAsrButton: Button
+    private lateinit var downloadVadButton: Button
+    private lateinit var downloadAllButton: Button
     private val registry = EngineRegistry(listOf(TinyAsrEngine()))
     private val prefs by lazy { getSharedPreferences("dictation", MODE_PRIVATE) }
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -46,6 +49,11 @@ class MainActivity : Activity() {
         layout.addView(label("Motor: TinyASR · Audio procesado en este dispositivo"))
         modelButton = button("Importar / reemplazar modelo ASR") { pick(1) }
         vadButton = button("Importar / reemplazar VAD") { pick(2) }
+        layout.addView(label("Modelos de reconocimiento"))
+        downloadAllButton = button("Descargar modelos necesarios (34 MB)") { downloadModels(listOfNotNull(ModelDownload.ASR.takeUnless { models.acoustic.isFile }, ModelDownload.VAD.takeUnless { models.vad.isFile })) }
+        downloadAsrButton = button("Descargar TinyASR") { downloadModels(listOf(ModelDownload.ASR)) }
+        downloadVadButton = button("Descargar Silero VAD") { downloadModels(listOf(ModelDownload.VAD)) }
+        layout.addView(downloadAllButton); layout.addView(downloadAsrButton); layout.addView(downloadVadButton)
         layout.addView(modelButton); layout.addView(vadButton)
         language = EditText(this).apply { hint = "Idioma (es, en...)"; setSingleLine(true); setText(prefs.getString("language", "es")) }
         layout.addView(language)
@@ -63,7 +71,32 @@ class MainActivity : Activity() {
     private fun settingsState() {
         record.isEnabled = !busy && models.acoustic.isFile && models.vad.isFile
         modelButton.isEnabled = !busy; vadButton.isEnabled = !busy; language.isEnabled = !busy
-        status.text = if (models.acoustic.isFile && models.vad.isFile) "Modelos instalados. Listo para probar." else "Importá los archivos TinyASR .tzf y Silero VAD .onnx (se acepta .gz)."
+        downloadAllButton.isEnabled = !busy && !(models.acoustic.isFile && models.vad.isFile)
+        downloadAllButton.text = if (models.acoustic.isFile && models.vad.isFile) "Modelos necesarios instalados" else "Descargar modelos necesarios (hasta 34 MB)"
+        downloadAsrButton.isEnabled = !busy; downloadVadButton.isEnabled = !busy
+        downloadAsrButton.text = if (models.acoustic.isFile) "TinyASR instalado · Volver a descargar (32 MB)" else "Descargar TinyASR (32 MB)"
+        downloadVadButton.text = if (models.vad.isFile) "Silero VAD instalado · Volver a descargar (2 MB)" else "Descargar Silero VAD (2 MB)"
+        status.text = if (models.acoustic.isFile && models.vad.isFile) "Modelos instalados. Listo para dictar sin conexión." else "Descargá los modelos o importalos manualmente."
+    }
+    private fun downloadModels(items: List<ModelDownload>) {
+        if (busy || items.isEmpty()) return
+        busy = true; settingsState(); status.text = "Preparando descarga..."
+        executor.execute {
+            val error = runCatching {
+                for (item in items) {
+                    val target = if (item == ModelDownload.ASR) models.acoustic else models.vad
+                    ModelDownloader.install(item, target, { destroyed }) { progress ->
+                        runOnUiThread { if (!destroyed) status.text = "${item.title}: $progress" }
+                    }
+                }
+            }.exceptionOrNull()
+            runOnUiThread {
+                if (!destroyed) {
+                    busy = false; settingsState()
+                    if (error != null) status.text = "No se pudo descargar: ${error.message ?: "Comprobá la conexión y reintentá."}"
+                }
+            }
+        }
     }
     private fun pick(which: Int) {
         startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).apply { type = "*/*"; addCategory(Intent.CATEGORY_OPENABLE) }, which)
