@@ -75,6 +75,13 @@ class MainActivity : Activity() {
                     (if (checked) PunctuationMode.NATURAL else PunctuationMode.ORIGINAL).name).apply()
             }
         })
+        val dictionary = DictionaryPreferences(prefs)
+        layout.addView(CheckBox(this).apply {
+            text = "Usar diccionario personalizado"
+            isChecked = dictionary.enabled
+            setOnCheckedChangeListener { _, checked -> dictionary.enabled = checked }
+        })
+        layout.addView(button("Editar diccionario") { DictionaryDialog(this, dictionary).show() })
         record = button("Grabar") { if (recording.get()) { recording.set(false); record.isEnabled = false } else start() }
         layout.addView(record)
         status = label(""); layout.addView(status)
@@ -195,6 +202,7 @@ class MainActivity : Activity() {
         val lang = language.text.toString().trim().ifBlank { "es" }
         prefs.edit().putString("language",lang).apply()
         val punctuation = PunctuationMode.fromPreference(prefs.getString(PunctuationMode.PREF_KEY, null))
+        val dictionary = DictionaryPreferences(prefs).snapshot()
         busy = true; recording.set(true); settingsState(); record.isEnabled = true
         record.text = "Terminar"; status.text = "Escuchando... (máximo 60 s)"
         executor.execute {
@@ -219,7 +227,7 @@ class MainActivity : Activity() {
                     audio.release(); recording.set(false)
                 }
                 runOnUiThread { if (!destroyed) { record.isEnabled = false; status.text = "Transcribiendo localmente..." } }
-                registry.get("tinyasr").transcribe(pcm.copyOf(total),lang,models,punctuation)
+                dictionary.apply(registry.get("tinyasr").transcribe(pcm.copyOf(total),lang,models,punctuation))
             }
             runOnUiThread {
                 if (!destroyed) {

@@ -12,7 +12,7 @@
 2. Cambiar inferencia batch por sesión streaming y conservar modelos cargados; cancelación y manejo de ciclo de vida.
 3. UI global propia con AccessibilityService, botón de dictado y permisos explícitos, preservar texto y selección. Evaluar alternativa IME. Validar Android 13–16 y restricciones de micrófono/foreground.
 4. Gestor de paquetes: manifiesto (motor, versión, licencia, hash, idioma), importación atómica, catálogo, activación y eliminación; preferencia local.
-5. Diccionario: bias del motor cuando compatible, reglas de reemplazo optativas y no destructivas.
+5. Diccionario: reglas locales optativas tras la puntuación (implementado en 0.6.0); bias del motor queda para una evaluación futura. No incorporar historial.
 6. Escritorio y sincronización opcional, sin inferencia remota.
 
 ## Criterios de aceptación

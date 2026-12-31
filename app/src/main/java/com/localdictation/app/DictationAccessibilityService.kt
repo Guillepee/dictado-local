@@ -385,6 +385,7 @@ class DictationAccessibilityService : AccessibilityService() {
         val prefs = getSharedPreferences("dictation", MODE_PRIVATE)
         val lang = prefs.getString("language", "es") ?: "es"
         val punctuation = PunctuationMode.fromPreference(prefs.getString(PunctuationMode.PREF_KEY, null))
+        val dictionary = DictionaryPreferences(prefs).snapshot()
         val current = Session(generation, editor.packageName)
         session = current
         recording.set(true)
@@ -395,7 +396,7 @@ class DictationAccessibilityService : AccessibilityService() {
                 val pcm = capture(current)
                 check(!current.cancelled.get()) { "Dictado cancelado" }
                 main.post { if (session === current) { phase = Phase.PROCESSING; renderPhase() } }
-                registry.get("tinyasr").transcribe(pcm, lang, files, punctuation)
+                dictionary.apply(registry.get("tinyasr").transcribe(pcm, lang, files, punctuation))
             }
             main.post {
                 if (session !== current) return@post
