@@ -281,7 +281,10 @@ class DictationAccessibilityService : AccessibilityService() {
                 isFocusable = false
                 setOnClickListener { onClick() }
             }
-            primary = button("🎙", "Iniciar dictado; arrastrar para mover") { handlePrimary() }
+            primary = button("🎙", "Iniciar dictado; arrastrar para mover") { handlePrimary() }.apply {
+                foreground = null
+                foregroundGravity = Gravity.CENTER
+            }
             cancel = button("×", "Cancelar dictado") { cancelSession(); renderPhase() }.apply {
                 textSize = 18f
                 background = circle(Color.rgb(70, 70, 70), 3)
@@ -316,10 +319,21 @@ class DictationAccessibilityService : AccessibilityService() {
         primary?.apply {
             val label = when (phase) {
                 Phase.IDLE -> "🎙"
-                Phase.RECORDING -> if (active) "■" else "…"
+                Phase.RECORDING -> if (active) "" else "…"
                 Phase.PROCESSING -> "…"
             }
             if (text.toString() != label) text = label
+            // Stop is geometry, not a font glyph: center the square within the actual touch target.
+            val showStop = phase == Phase.RECORDING && active
+            if (showStop && foreground == null) {
+                foreground = GradientDrawable().apply {
+                    shape = GradientDrawable.RECTANGLE
+                    setColor(Color.WHITE)
+                    setSize(dp(10), dp(10))
+                }
+            } else if (!showStop && foreground != null) {
+                foreground = null
+            }
             contentDescription = when (phase) {
                 Phase.IDLE -> "Iniciar dictado; arrastrar para mover"
                 Phase.RECORDING -> if (active) "Terminar dictado; arrastrar para mover" else "Deteniendo"

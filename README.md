@@ -2,7 +2,7 @@
 
 Proyecto personal de dictado offline, Android primero. No necesita servidor, cuenta ni suscripción. Nombre de trabajo provisional.
 
-## Estado: 0.4.0 (botón flotante compacto y arrastrable)
+## Estado: 0.4.1 (icono de detener centrado)
 
 - Captura PCM mono 16 kHz desde micrófono, máximo 60 segundos.
 - Selección explícita de idioma e importación/reemplazo de archivos TinyASR TZF y Silero VAD ONNX, incluidos GZIP.
@@ -10,7 +10,7 @@ Proyecto personal de dictado offline, Android primero. No necesita servidor, cue
 - Transcripción local de una grabación completa, texto editable y copia manual.
 - Sin almacenamiento de audio en disco. No hay backend. El permiso INTERNET se utiliza únicamente para descargar modelos desde Hugging Face.
 
-Aún no es sustituto diario de Wispr Flow: faltan streaming, caché de modelos, catálogo de motores, diccionario y pruebas de calidad. La versión 0.1.0 compiló y fue probada por el usuario en un Moto G56: reconocimiento rápido y funcional. El usuario también confirmó el funcionamiento de la descarga en la versión 0.2.0. La versión 0.3.0 fue probada con éxito por el usuario dictando en ChatGPT. Se observó puntuación excesiva en pausas breves; queda para una iteración posterior.
+Aún no es sustituto diario de Wispr Flow: faltan streaming, caché de modelos, catálogo de motores, diccionario y pruebas de calidad. La versión 0.1.0 compiló y fue probada por el usuario en un Moto G56: reconocimiento rápido y funcional. El usuario también confirmó el funcionamiento de la descarga en la versión 0.2.0. La versión 0.3.0 fue probada con éxito por el usuario dictando en ChatGPT. El usuario confirmó que el botón arrastrable de 0.4.0 funciona en WhatsApp; 0.4.1 centra geométricamente el cuadrado de detener. Se observó puntuación excesiva en pausas breves; queda para una iteración posterior.
 
 ## Dictado flotante (Android 13 o superior)
 
