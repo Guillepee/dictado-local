@@ -1,6 +1,12 @@
 package com.localdictation.app
 
 import android.Manifest
+import android.app.AlertDialog
+import android.content.ComponentName
+import android.provider.Settings
+import android.view.accessibility.AccessibilityManager
+import android.accessibilityservice.AccessibilityServiceInfo
+import android.os.Build
 import android.app.Activity
 import android.content.ClipData
 import android.content.ClipboardManager
@@ -32,6 +38,7 @@ class MainActivity : Activity() {
     private lateinit var downloadAsrButton: Button
     private lateinit var downloadVadButton: Button
     private lateinit var downloadAllButton: Button
+    private lateinit var floatingButton: Button
     private val registry = EngineRegistry(listOf(TinyAsrEngine()))
     private val prefs by lazy { getSharedPreferences("dictation", MODE_PRIVATE) }
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -47,6 +54,9 @@ class MainActivity : Activity() {
         fun button(s: String, cb: () -> Unit) = Button(this).apply { text = s; setOnClickListener { cb() } }
         layout.addView(label("Dictado Local").apply { textSize = 28f })
         layout.addView(label("Motor: TinyASR · Audio procesado en este dispositivo"))
+        floatingButton = button("Activar dictado flotante") { configureFloating() }
+        layout.addView(floatingButton)
+        layout.addView(label("El botón aparece solo al escribir en otras aplicaciones. Requiere Android 13 o superior."))
         modelButton = button("Importar / reemplazar modelo ASR") { pick(1) }
         vadButton = button("Importar / reemplazar VAD") { pick(2) }
         layout.addView(label("Modelos de reconocimiento"))
@@ -69,6 +79,7 @@ class MainActivity : Activity() {
         settingsState()
     }
     private fun settingsState() {
+        if (::floatingButton.isInitialized) updateFloatingState()
         record.isEnabled = !busy && models.acoustic.isFile && models.vad.isFile
         modelButton.isEnabled = !busy; vadButton.isEnabled = !busy; language.isEnabled = !busy
         downloadAllButton.isEnabled = !busy && !(models.acoustic.isFile && models.vad.isFile)
@@ -78,6 +89,41 @@ class MainActivity : Activity() {
         downloadVadButton.text = if (models.vad.isFile) "Silero VAD instalado · Volver a descargar (2 MB)" else "Descargar Silero VAD (2 MB)"
         status.text = if (models.acoustic.isFile && models.vad.isFile) "Modelos instalados. Listo para dictar sin conexión." else "Descargá los modelos o importalos manualmente."
     }
+    private fun updateFloatingState() {
+        val manager = getSystemService(ACCESSIBILITY_SERVICE) as AccessibilityManager
+        val component = ComponentName(this, DictationAccessibilityService::class.java)
+        val enabled = manager.getEnabledAccessibilityServiceList(AccessibilityServiceInfo.FEEDBACK_ALL_MASK).any {
+            val service = it.resolveInfo.serviceInfo
+            ComponentName(service.packageName, service.name) == component
+        }
+        floatingButton.isEnabled = !busy && Build.VERSION.SDK_INT >= 33
+        floatingButton.text = if (enabled) "Dictado flotante activado · Ajustes" else "Activar dictado flotante"
+    }
+
+    private fun configureFloating() {
+        if (Build.VERSION.SDK_INT < 33) return
+        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), 11)
+            return
+        }
+        AlertDialog.Builder(this)
+            .setTitle("Dictado en otras aplicaciones")
+            .setMessage("Para mostrar el botón cuando escribís, habilitá Dictado Local en Accesibilidad. El servicio detecta el campo enfocado e inserta únicamente el texto que dictás. No registra el contenido de otras aplicaciones, no guarda audio ni lo envía a Internet. Podés desactivarlo en cualquier momento.")
+            .setPositiveButton("Abrir Accesibilidad") { _, _ -> startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
+            .setNegativeButton("Cancelar", null)
+            .show()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        if (::floatingButton.isInitialized) updateFloatingState()
+    }
+
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == 11 && grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED) configureFloating()
+    }
+
     private fun downloadModels(items: List<ModelDownload>) {
         if (busy || items.isEmpty()) return
         busy = true; settingsState(); status.text = "Preparando descarga..."
