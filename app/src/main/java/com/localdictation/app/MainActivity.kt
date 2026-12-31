@@ -65,6 +65,32 @@ class MainActivity : Activity() {
         downloadVadButton = button("Descargar Silero VAD") { downloadModels(listOf(ModelDownload.VAD)) }
         layout.addView(downloadAllButton); layout.addView(downloadAsrButton); layout.addView(downloadVadButton)
         layout.addView(modelButton); layout.addView(vadButton)
+        val cacheButton = Button(this)
+        fun refreshCacheLabel() {
+            val seconds = ModelCacheSettings.normalize(prefs.getInt(ModelCacheSettings.PREF_KEY, ModelCacheSettings.DEFAULT_SECONDS))
+            cacheButton.text = "Caché del modelo: " + ModelCacheSettings.label(seconds)
+        }
+        refreshCacheLabel()
+        cacheButton.setOnClickListener {
+            val current = ModelCacheSettings.normalize(prefs.getInt(ModelCacheSettings.PREF_KEY, ModelCacheSettings.DEFAULT_SECONDS))
+            AlertDialog.Builder(this)
+                .setTitle("Mantener modelo en RAM")
+                .setSingleChoiceItems(ModelCacheSettings.options.map { ModelCacheSettings.label(it) }.toTypedArray(),
+                    ModelCacheSettings.options.indexOf(current)) { dialog, which ->
+                    val seconds = ModelCacheSettings.options[which]
+                    prefs.edit().putInt(ModelCacheSettings.PREF_KEY, seconds).apply()
+                    TinyAsrModelCache.configure(seconds)
+                    refreshCacheLabel()
+                    dialog.dismiss()
+                }
+                .setNegativeButton("Cerrar", null)
+                .show()
+        }
+        layout.addView(cacheButton)
+        layout.addView(button("Liberar modelo de RAM") {
+            TinyAsrModelCache.invalidate()
+            Toast.makeText(this, "El modelo se liberará al terminar el dictado activo, si lo hay.", Toast.LENGTH_SHORT).show()
+        })
         language = EditText(this).apply { hint = "Idioma (es, en...)"; setSingleLine(true); setText(prefs.getString("language", "es")) }
         layout.addView(language)
         layout.addView(CheckBox(this).apply {
@@ -166,6 +192,7 @@ class MainActivity : Activity() {
                     ModelDownloader.install(item, target, { destroyed }) { progress ->
                         runOnUiThread { if (!destroyed) status.text = "${item.title}: $progress" }
                     }
+                    TinyAsrModelCache.invalidate()
                 }
             }.exceptionOrNull()
             runOnUiThread {
@@ -206,6 +233,7 @@ class MainActivity : Activity() {
                     }
                 }
                 check(tmp.renameTo(target)) { "No se pudo instalar el archivo" }
+                TinyAsrModelCache.invalidate()
             }.exceptionOrNull()
             tmp.delete()
             runOnUiThread { if (!destroyed) { busy = false; settingsState(); error?.let { status.text = "Error: ${it.message}" } } }
@@ -244,7 +272,7 @@ class MainActivity : Activity() {
                 if (!destroyed) {
                     recording.set(false); busy = false; record.text = "Grabar"; settingsState()
                     livePreview.text = ""; livePreview.visibility = android.view.View.GONE
-                    outcome.onSuccess { result.setText(it.text); status.text = if (it.text.isBlank()) "No se detectó voz." else "Transcripción terminada · cierre " + it.finalizationMs + " ms" }
+                    outcome.onSuccess { result.setText(it.text); status.text = if (it.text.isBlank()) "No se detectó voz." else "Transcripción terminada · cierre " + it.finalizationMs + " ms" + when (it.modelReused) { true -> " · modelo reutilizado"; false -> " · modelo cargado"; null -> "" } }
                         .onFailure { status.text = "Error: ${it.message ?: it.javaClass.simpleName}" }
                 }
             }

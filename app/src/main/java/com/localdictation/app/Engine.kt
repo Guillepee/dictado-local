@@ -16,20 +16,29 @@ class EngineRegistry(engines: List<SpeechEngine>) {
     fun get(id: String): SpeechEngine = requireNotNull(byId[id]) { "Motor no instalado: $id" }
 }
 
-class TinyAsrEngine : StreamingSpeechEngine {
+interface CacheAwareEngine { val lastModelReused: Boolean? }
+
+class TinyAsrEngine : StreamingSpeechEngine, CacheAwareEngine {
+    @Volatile override var lastModelReused: Boolean? = null
+        private set
     override val id = "tinyasr"
     override fun transcribe(samples: FloatArray, language: String, files: ModelFiles, punctuation: PunctuationMode): String {
         require(samples.isNotEmpty()) { "No hay audio" }
         require(files.acoustic.isFile && files.vad.isFile) { "Importá el modelo y VAD" }
-        val groups = JSONArray(NativeTinyAsr.transcribe(files.acoustic.path, files.vad.path, language, samples)
-            .toString(Charsets.UTF_8))
+        val groups = TinyAsrModelCache.acquire(files).use { lease ->
+            lastModelReused = lease.reused
+            JSONArray(NativeTinyAsr.transcribe(lease.value, language, samples).toString(Charsets.UTF_8))
+        }
         val pieces = List(groups.length()) { i -> parseWords(groups.getJSONArray(i)) }
         return PunctuationFormatter.format(pieces, language, punctuation)
     }
 
     override fun openStreaming(language: String, files: ModelFiles, punctuation: PunctuationMode): LiveSpeechSession {
         require(files.acoustic.isFile && files.vad.isFile) { "Importá el modelo y VAD" }
-        return TinyAsrLiveSession(files, language, punctuation)
+        val lease = TinyAsrModelCache.acquire(files)
+        lastModelReused = lease.reused
+        return try { TinyAsrLiveSession(lease, language, punctuation) }
+        catch (t: Throwable) { lease.close(); throw t }
     }
 }
 
@@ -39,9 +48,9 @@ private fun parseWords(words: JSONArray): List<TimedWord> = List(words.length())
         word.optDouble("start", Double.NaN), word.optDouble("end", Double.NaN))
 }
 
-private class TinyAsrLiveSession(files: ModelFiles, language: String, punctuation: PunctuationMode) : LiveSpeechSession {
+private class TinyAsrLiveSession(private val lease: IdleModelCache.Lease<Long>, language: String, punctuation: PunctuationMode) : LiveSpeechSession {
     private val text = LiveTranscript(language, punctuation)
-    private var handle = NativeTinyAsr.streamOpen(files.acoustic.path, files.vad.path, language)
+    private var handle = NativeTinyAsr.streamOpen(lease.value, language)
     private var finished = false
     init { check(handle != 0L) { "No se pudo iniciar la sesión" } }
 
@@ -72,15 +81,17 @@ private class TinyAsrLiveSession(files: ModelFiles, language: String, punctuatio
 
     override fun close() {
         if (handle != 0L) {
-            NativeTinyAsr.streamClose(handle)
-            handle = 0L
+            try { NativeTinyAsr.streamClose(handle) }
+            finally { handle = 0L; lease.close() }
         }
     }
 }
 internal object NativeTinyAsr {
     init { System.loadLibrary("dictado_native") }
-    external fun transcribe(model: String, vad: String, language: String, audio: FloatArray): ByteArray
-    external fun streamOpen(model: String, vad: String, language: String): Long
+    external fun loadModels(model: String, vad: String): Long
+    external fun freeModels(handle: Long)
+    external fun transcribe(modelHandle: Long, language: String, audio: FloatArray): ByteArray
+    external fun streamOpen(modelHandle: Long, language: String): Long
     external fun streamPush(handle: Long, samples: FloatArray): ByteArray
     external fun streamFinish(handle: Long): ByteArray
     external fun streamClose(handle: Long)

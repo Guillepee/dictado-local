@@ -45,7 +45,7 @@ internal object AudioCapture {
     }
 }
 
-internal data class DictationResult(val text: String, val finalizationMs: Long)
+internal data class DictationResult(val text: String, val finalizationMs: Long, val modelReused: Boolean? = null)
 
 /** Both entry points share the same engine, cancellation and post-processing. */
 internal fun runDictation(
@@ -66,6 +66,7 @@ internal fun runDictation(
         check(!cancelled()) { "Dictado cancelado" }
         val result = if (worker != null) worker.finish() else engine.transcribe(requireNotNull(pcm), language, models, punctuation)
         check(!cancelled()) { "Dictado cancelado" }
-        return DictationResult(dictionary.apply(result), android.os.SystemClock.elapsedRealtime() - start)
+        return DictationResult(dictionary.apply(result), android.os.SystemClock.elapsedRealtime() - start,
+            (engine as? CacheAwareEngine)?.lastModelReused)
     } finally { worker?.close() }
 }

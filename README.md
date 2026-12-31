@@ -2,7 +2,7 @@
 
 Proyecto personal de dictado offline, Android primero. No necesita servidor, cuenta ni suscripción. Nombre de trabajo provisional.
 
-## Estado: 0.8.0 (inferencia en streaming)
+## Estado: 0.9.0 (caché del modelo en RAM)
 
 - Captura PCM mono 16 kHz desde micrófono, máximo 60 segundos.
 - Selección explícita de idioma e importación/reemplazo de archivos TinyASR TZF y Silero VAD ONNX, incluidos GZIP.
@@ -10,11 +10,15 @@ Proyecto personal de dictado offline, Android primero. No necesita servidor, cue
 - Transcripción local de una grabación completa, texto editable y copia manual.
 - Sin almacenamiento de audio en disco. No hay backend. El permiso INTERNET se utiliza para descargar modelos desde Hugging Face y buscar/descargar actualizaciones públicas desde GitHub.
 
-Aún no es sustituto diario de Wispr Flow: faltan caché de modelos, catálogo de motores y pruebas de calidad. La versión 0.1.0 compiló y fue probada por el usuario en un Moto G56: reconocimiento rápido y funcional. El usuario también confirmó el funcionamiento de la descarga en la versión 0.2.0. La versión 0.3.0 fue probada con éxito por el usuario dictando en ChatGPT. El usuario confirmó que el botón arrastrable de 0.4.0 funciona en WhatsApp; 0.4.1 centra geométricamente el cuadrado de detener. La versión 0.5.0 incorpora una opción de puntuación natural para español: al unir fragmentos de TinyASR, omite un punto final intermedio si la pausa estimada es de hasta 0,75 segundos, preservando signos de interrogación, exclamación, puntos suspensivos, abreviaturas y el punto final del dictado. Si se desactiva la opción se conserva el resultado original. No añade otro modelo ni servidor. Es una heurística; hay que ajustar el umbral con dictados reales.
+Aún no es sustituto diario de Wispr Flow: faltan catálogo de motores y pruebas de calidad. La versión 0.1.0 compiló y fue probada por el usuario en un Moto G56: reconocimiento rápido y funcional. El usuario también confirmó el funcionamiento de la descarga en la versión 0.2.0. La versión 0.3.0 fue probada con éxito por el usuario dictando en ChatGPT. El usuario confirmó que el botón arrastrable de 0.4.0 funciona en WhatsApp; 0.4.1 centra geométricamente el cuadrado de detener. La versión 0.5.0 incorpora una opción de puntuación natural para español: al unir fragmentos de TinyASR, omite un punto final intermedio si la pausa estimada es de hasta 0,75 segundos, preservando signos de interrogación, exclamación, puntos suspensivos, abreviaturas y el punto final del dictado. Si se desactiva la opción se conserva el resultado original. No añade otro modelo ni servidor. Es una heurística; hay que ajustar el umbral con dictados reales.
 
 ## Diccionario personalizado
 
 Activá **Usar diccionario personalizado** y tocá **Editar diccionario** para crear una regla: texto reconocido (por ejemplo, `git lab`) → reemplazo (`GitLab`). Las reglas pueden editarse, desactivarse o eliminarse. No vienen precargadas. Se aplican tanto al dictado dentro de la app como al flotante, después de la puntuación y antes de mostrar o insertar el texto. No distinguen mayúsculas, respetan límites de palabras, priorizan frases más largas y no encadenan reemplazos. La grafía de salida es exactamente la configurada; no se corrigen variantes no previstas. Los cambios se aplican al próximo dictado. Se guardan únicamente las reglas en preferencias privadas; no hay historial, audio persistido ni servidor.
+
+## Caché del modelo
+
+Por defecto se conserva el modelo TinyASR y Silero VAD cargados durante 2 minutos **desde el final de cada sesión**. En **Caché del modelo** se puede elegir desactivada, 30 segundos, 2, 5 o 10 minutos. **Liberar modelo de RAM** solicita la liberación inmediata si está inactivo, o al terminar/cancelar la sesión si está en uso. La caché se comparte entre la app y el servicio de dictado flotante (mismo proceso); conserva una sola pareja de modelos y usa una cesión exclusiva durante cada reconocimiento, tanto streaming como tradicional. Al cambiar archivos se invalida el modelo cargado; la memoria se libera también ante avisos de presión de Android, y si el proceso termina. No se carga por adelantado ni se realizan inferencias o consultas de red durante la inactividad. Un modelo en RAM aún consume memoria y la mejora de tiempo real depende del teléfono. No incluye audio, textos, historial ni información personal. La pantalla de resultados dentro de la app indica si reutilizó el modelo o lo cargó de nuevo.
 
 ## Dictado en streaming
 

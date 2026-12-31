@@ -9,7 +9,7 @@
 ## Camino hacia MVP diario
 
 1. Compilar y probar APK arm64 en Moto G56; medir latencia, RAM, exactitud en español rioplatense.
-2. Sesión streaming optativa de TinyASR implementada (0.8.0); captura en bloques de 320 ms, inferencia en hilo separado, vista previa reversible, confirmación final, cancelación y liberación confinada al hilo. Conservar modelos cargados entre dictados queda pendiente.
+2. Sesión streaming optativa de TinyASR implementada (0.8.0); captura en bloques de 320 ms, inferencia en hilo separado, vista previa reversible, confirmación final, cancelación y liberación confinada al hilo. Caché de una sola pareja de modelos en el proceso (0.9.0), compartida en ambos modos, con cesión exclusiva, vencimiento configurable tras la liberación, invalidación de archivos, presión de memoria y liberación manual. Solo se conserva el modelo; todas las sesiones de audio son nuevas.
 3. UI global propia con AccessibilityService, botón de dictado y permisos explícitos, preservar texto y selección. Evaluar alternativa IME. Validar Android 13–16 y restricciones de micrófono/foreground.
 4. Gestor de paquetes: manifiesto (motor, versión, licencia, hash, idioma), importación atómica, catálogo, activación y eliminación; preferencia local.
 5. Diccionario: reglas locales optativas tras la puntuación (implementado en 0.6.0); bias del motor queda para una evaluación futura. No incorporar historial.

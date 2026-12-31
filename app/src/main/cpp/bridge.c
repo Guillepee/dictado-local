@@ -18,19 +18,14 @@ static int drain(tinyasr_file *file,char **out,size_t *len) {
     return 1;
 }
 JNIEXPORT jbyteArray JNICALL Java_com_localdictation_app_NativeTinyAsr_transcribe(
-    JNIEnv *env,jobject self,jstring model,jstring vad,jstring lang,jfloatArray audio) {
+    JNIEnv *env,jobject self,jlong model_handle,jstring lang,jfloatArray audio) {
     (void)self;
-    const char *mp=NULL,*vp=NULL,*lp=NULL;
+    const char *lp=NULL;
     char error[512]={0}; char *out=NULL; size_t len=0;
-    tinyasr_models *m=NULL; tinyasr_file *f=NULL;
+    tinyasr_models *m=(tinyasr_models *)(intptr_t)model_handle; tinyasr_file *f=NULL;
     jbyteArray result=NULL;
-    mp=(*env)->GetStringUTFChars(env,model,NULL);
-    vp=(*env)->GetStringUTFChars(env,vad,NULL);
     lp=(*env)->GetStringUTFChars(env,lang,NULL);
-    if (!mp||!vp||!lp) goto cleanup;
-    m=tinyasr_load_file(mp,vp,error,sizeof error);
-    if (!m) goto cleanup;
-    tinyasr_set_threads(m,2);
+    if (!m||!lp) goto cleanup;
     f=tinyasr_file_new(m,lp,4,error,sizeof error);
     if (!f) goto cleanup;
     if (!append(&out,&len,"[",1)) goto cleanup;
@@ -48,9 +43,7 @@ JNIEXPORT jbyteArray JNICALL Java_com_localdictation_app_NativeTinyAsr_transcrib
     result=(*env)->NewByteArray(env,(jsize)len);
     if (result) (*env)->SetByteArrayRegion(env,result,0,(jsize)len,(const jbyte *)out);
 cleanup:
-    free(out); if(f)tinyasr_file_free(f); if(m)tinyasr_free(m);
-    if(mp)(*env)->ReleaseStringUTFChars(env,model,mp);
-    if(vp)(*env)->ReleaseStringUTFChars(env,vad,vp);
+    free(out); if(f)tinyasr_file_free(f);
     if(lp)(*env)->ReleaseStringUTFChars(env,lang,lp);
     if (!result && !(*env)->ExceptionCheck(env)) {
         jclass klass=(*env)->FindClass(env,"java/lang/IllegalStateException");
@@ -63,14 +56,12 @@ cleanup:
 /* Live sessions are confined to one Kotlin inference worker. The capture thread
  * only queues PCM and never touches these pointers. */
 typedef struct {
-    tinyasr_models *models;
     tinyasr_session *session;
 } live_session;
 
 static void live_free(live_session *s) {
     if (!s) return;
     if (s->session) tinyasr_session_free(s->session);
-    if (s->models) tinyasr_free(s->models);
     free(s);
 }
 static void live_error(JNIEnv *env, const char *message) {
@@ -88,25 +79,41 @@ static jbyteArray live_json(JNIEnv *env,const char *json) {
     return result;
 }
 
-JNIEXPORT jlong JNICALL Java_com_localdictation_app_NativeTinyAsr_streamOpen(
-    JNIEnv *env,jobject self,jstring model,jstring vad,jstring lang) {
+/* A process cache owns this model pointer. An exclusive Kotlin lease ensures
+ * no session or batch call can overlap a free or another decode. */
+JNIEXPORT jlong JNICALL Java_com_localdictation_app_NativeTinyAsr_loadModels(
+    JNIEnv *env,jobject self,jstring model,jstring vad) {
     (void)self;
-    const char *mp=NULL,*vp=NULL,*lp=NULL;
+    const char *mp=NULL,*vp=NULL;
     char error[512]={0};
-    live_session *s=calloc(1,sizeof(*s));
-    if(!s) { live_error(env,"Memoria insuficiente"); return 0; }
+    tinyasr_models *m=NULL;
     mp=(*env)->GetStringUTFChars(env,model,NULL);
     if(mp) vp=(*env)->GetStringUTFChars(env,vad,NULL);
-    if(vp) lp=(*env)->GetStringUTFChars(env,lang,NULL);
-    if(mp&&vp&&lp) {
-        s->models=tinyasr_load_file(mp,vp,error,sizeof error);
-        if(s->models) {
-            tinyasr_set_threads(s->models,2);
-            s->session=tinyasr_session_new(s->models,lp,NULL,4,0,error,sizeof error);
-        }
+    if(mp&&vp) {
+        m=tinyasr_load_file(mp,vp,error,sizeof error);
+        if(m) tinyasr_set_threads(m,2);
     }
     if(mp)(*env)->ReleaseStringUTFChars(env,model,mp);
     if(vp)(*env)->ReleaseStringUTFChars(env,vad,vp);
+    if(!m) { live_error(env,error[0]?error:"No se pudo cargar TinyASR"); return 0; }
+    return (jlong)(intptr_t)m;
+}
+JNIEXPORT void JNICALL Java_com_localdictation_app_NativeTinyAsr_freeModels(
+    JNIEnv *env,jobject self,jlong handle) {
+    (void)env; (void)self;
+    tinyasr_models *m=(tinyasr_models *)(intptr_t)handle;
+    if(m) tinyasr_free(m);
+}
+JNIEXPORT jlong JNICALL Java_com_localdictation_app_NativeTinyAsr_streamOpen(
+    JNIEnv *env,jobject self,jlong model_handle,jstring lang) {
+    (void)self;
+    const char *lp=NULL;
+    char error[512]={0};
+    tinyasr_models *m=(tinyasr_models *)(intptr_t)model_handle;
+    live_session *s=calloc(1,sizeof(*s));
+    if(!s) { live_error(env,"Memoria insuficiente"); return 0; }
+    lp=(*env)->GetStringUTFChars(env,lang,NULL);
+    if(m&&lp) s->session=tinyasr_session_new(m,lp,NULL,4,0,error,sizeof error);
     if(lp)(*env)->ReleaseStringUTFChars(env,lang,lp);
     if(!s->session) {
         live_free(s);
