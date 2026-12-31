@@ -40,6 +40,7 @@ class MainActivity : Activity() {
     private lateinit var downloadAllButton: Button
     private lateinit var floatingButton: Button
     private val registry = EngineRegistry(listOf(TinyAsrEngine()))
+    private val updates by lazy { UpdateController(this) }
     private val prefs by lazy { getSharedPreferences("dictation", MODE_PRIVATE) }
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -54,6 +55,7 @@ class MainActivity : Activity() {
         fun button(s: String, cb: () -> Unit) = Button(this).apply { text = s; setOnClickListener { cb() } }
         layout.addView(label("Dictado Local").apply { textSize = 28f })
         layout.addView(label("Motor: TinyASR · Audio procesado en este dispositivo"))
+        layout.addView(button("Buscar actualizaciones") { updates.show() })
         floatingButton = button("Activar dictado flotante") { configureFloating() }
         layout.addView(floatingButton)
         layout.addView(label("El botón aparece solo al escribir en otras aplicaciones. Requiere Android 13 o superior."))
@@ -239,5 +241,5 @@ class MainActivity : Activity() {
         }
     }
     override fun onPause() { recording.set(false); super.onPause() }
-    override fun onDestroy() { destroyed = true; recording.set(false); executor.shutdown(); super.onDestroy() }
+    override fun onDestroy() { updates.close(); destroyed = true; recording.set(false); executor.shutdown(); super.onDestroy() }
 }

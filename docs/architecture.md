@@ -13,7 +13,8 @@
 3. UI global propia con AccessibilityService, botón de dictado y permisos explícitos, preservar texto y selección. Evaluar alternativa IME. Validar Android 13–16 y restricciones de micrófono/foreground.
 4. Gestor de paquetes: manifiesto (motor, versión, licencia, hash, idioma), importación atómica, catálogo, activación y eliminación; preferencia local.
 5. Diccionario: reglas locales optativas tras la puntuación (implementado en 0.6.0); bias del motor queda para una evaluación futura. No incorporar historial.
-6. Escritorio y sincronización opcional, sin inferencia remota.
+6. Actualizaciones públicas de GitHub con verificación de SHA-256, versión y firma, instalación confirmada por Android (0.7.0).
+7. Escritorio y sincronización opcional, sin inferencia remota.
 
 ## Criterios de aceptación
 

@@ -5,6 +5,8 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-24.04
+    outputs:
+      signed: ${{ steps.sign.outputs.signed }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
@@ -23,13 +25,13 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
-      - name: Test punctuation and assemble debug
+      - name: Test app and assemble debug
         run: gradle :app:testDebugUnitTest :app:assembleDebug
       - name: Publish test results
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: punctuation-test-results
+          name: android-test-results
           path: app/build/test-results/testDebugUnitTest/*.xml
           if-no-files-found: ignore
       - uses: actions/upload-artifact@v4
@@ -81,3 +83,41 @@ jobs:
           name: dictado-local-signed
           path: app/build/outputs/apk/release/Dictado-Local-signed.apk
           if-no-files-found: error
+
+  publish:
+    needs: build
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && needs.build.outputs.signed == 'true'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    concurrency:
+      group: dictado-local-stable-release
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: dictado-local-signed
+          path: dist
+      - name: Publish stable GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          version="$(sed -nE 's/^[[:space:]]*versionName = "([0-9]+\.[0-9]+\.[0-9]+)"$/\1/p' app/build.gradle.kts)"
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          tag="v$version"
+          test -s dist/Dictado-Local-signed.apk
+          # Only publish the current main commit. Never overwrite an existing release.
+          current="$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq '.object.sha')"
+          if [[ "$current" != "$GITHUB_SHA" ]]; then
+            echo "Skipping outdated workflow run."
+            exit 0
+          fi
+          if gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release view "$tag" --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name' | grep -Fx 'Dictado-Local-signed.apk'
+            echo "Release already exists; bump versionCode and versionName to publish another version."
+            exit 0
+          fi
+          gh release create "$tag" dist/Dictado-Local-signed.apk --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "Dictado Local $version" --notes "APK Android arm64 firmado. Actualización local, sin historial ni servidores de inferencia." --latest
