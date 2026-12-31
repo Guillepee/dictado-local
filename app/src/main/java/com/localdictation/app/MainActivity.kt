@@ -360,6 +360,7 @@ class MainActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
+        updates.onResume()
         if (::floatingButton.isInitialized) updateFloatingState()
     }
 
@@ -395,6 +396,7 @@ class MainActivity : Activity() {
     @Deprecated("Legacy activity result")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode,resultCode,data)
+        if (updates.onActivityResult(requestCode)) return
         if (resultCode != RESULT_OK || requestCode !in 1..2) return
         val uri = data?.data ?: return
         val target = if (requestCode == 1) models.acoustic else models.vad
@@ -464,6 +466,6 @@ class MainActivity : Activity() {
             }
         }
     }
-    override fun onPause() { recording.set(false); super.onPause() }
+    override fun onPause() { updates.onPause(); recording.set(false); super.onPause() }
     override fun onDestroy() { updates.close(); destroyed = true; recording.set(false); executor.shutdown(); super.onDestroy() }
 }

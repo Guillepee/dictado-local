@@ -2,7 +2,7 @@
 
 Proyecto personal de dictado offline, Android primero. No necesita servidor, cuenta ni suscripción. Anteriormente Dictado Local.
 
-## Estado: 0.10.0 (identidad visual Voice)
+## Estado: 0.10.4 (actualización en un paso)
 
 - Nueva identidad azul Francia (#1746D1), icono de ondas en V, botón flotante y pantalla principal rediseñada. Los ajustes y modelos siguen disponibles. No cambia el identificador del paquete, firma ni archivos del actualizador.
 
@@ -30,7 +30,7 @@ La opción **Inferencia en streaming** (activada por defecto) usa la API de sesi
 
 ## Actualizar desde la aplicación
 
-A partir de 0.7.0: abrir **Buscar actualizaciones**, tocar **Buscar actualizaciones** en el diálogo y, si hay una versión superior, descargarla. La aplicación comprueba SHA-256, identificador de paquete, versión y la identidad del certificado de firma antes de abrir el instalador de Android. Android puede solicitar permiso para instalar aplicaciones desde Voice una vez; el usuario debe confirmar cada instalación. No hay instalación silenciosa, ni consulta periódica, ni credenciales. La inferencia continúa sin Internet. Se utiliza exclusivamente el repositorio público Guillepee/dictado-local.
+Abrir **Buscar actualizaciones** en Ajustes: la consulta se inicia automáticamente. Si hay una versión superior, tocar **Actualizar ahora** una sola vez; Voice descarga, verifica y abre automáticamente el instalador de Android. La aplicación comprueba SHA-256, identificador de paquete, versión y la identidad del certificado de firma antes de abrir el instalador de Android. Android puede solicitar permiso para instalar aplicaciones desde Voice una vez; el usuario debe confirmar cada instalación. No hay instalación silenciosa, ni consulta periódica, ni credenciales. La inferencia continúa sin Internet. Se utiliza exclusivamente el repositorio público Guillepee/dictado-local.
 
 La automatización publica el APK estable firmado como GitHub Release de main después de superar las pruebas. Se requiere aumentar versionName (formato numérico X.Y.Z) y versionCode para cada release nuevo. No se sobrescriben releases existentes. La primera versión con actualizador se instala manualmente sobre 0.6.0.
 
