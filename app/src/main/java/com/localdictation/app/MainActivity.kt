@@ -32,6 +32,7 @@ class MainActivity : Activity() {
     private var busy = false
     @Volatile private var destroyed = false
     private lateinit var status: TextView
+    private lateinit var modelStatus: TextView
     private lateinit var record: ImageButton
     private lateinit var recordLabel: TextView
     private lateinit var result: EditText
@@ -65,13 +66,65 @@ class MainActivity : Activity() {
             isFocusableInTouchMode = true
         }
         fun label(s: String) = TextView(this).apply { text = s; textSize = 16f; setTextColor(ink) }
-        fun button(s: String, cb: () -> Unit) = Button(this).apply {
-            text = s; isAllCaps = false; minHeight = dp(48)
+        fun button(s: String, primary: Boolean = false, cb: () -> Unit) = Button(this).apply {
+            text = s; isAllCaps = false; minHeight = dp(48); minimumHeight = dp(48)
+            textSize = 15f; setTypeface(typeface, Typeface.BOLD)
+            setPadding(dp(14), dp(10), dp(14), dp(10))
+            val enabledBg = if (primary) blue else Color.WHITE
+            val disabledBg = if (primary) 0xFFDFE5F0.toInt() else 0xFFF6F7F9.toInt()
+            background = android.graphics.drawable.RippleDrawable(
+                android.content.res.ColorStateList.valueOf(if (primary) 0x33FFFFFF else 0x221746D1),
+                StateListDrawable().apply {
+                    addState(intArrayOf(-android.R.attr.state_enabled), rounded(disabledBg, 12))
+                    addState(intArrayOf(), rounded(enabledBg, 12))
+                }, null)
+            setTextColor(android.content.res.ColorStateList(
+                arrayOf(intArrayOf(-android.R.attr.state_enabled), intArrayOf()),
+                intArrayOf(0xFF68758A.toInt(), if (primary) Color.WHITE else blue)))
+            elevation = 0f; stateListAnimator = null
             setOnClickListener { cb() }
         }
         fun sectionTitle(s: String) = label(s).apply {
-            textSize = 18f; setTypeface(typeface, Typeface.BOLD)
-            setPadding(0, dp(20), 0, dp(8))
+            textSize = 19f; setTypeface(typeface, Typeface.BOLD)
+            setPadding(0, 0, 0, dp(6))
+        }
+        fun detail(s: String) = label(s).apply {
+            textSize = 14f; setTextColor(0xFF526176.toInt())
+            setPadding(0, 0, 0, dp(8))
+        }
+        fun card(parent: LinearLayout, title: String, description: String? = null): LinearLayout {
+            return LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                background = rounded(surface, 18)
+                setPadding(dp(16), dp(16), dp(16), dp(16))
+                parent.addView(this, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(12) })
+                addView(sectionTitle(title))
+                if (description != null) addView(detail(description))
+            }
+        }
+        fun action(parent: LinearLayout, control: View) {
+            parent.addView(control, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
+        }
+        fun toggle(title: String, description: String, control: Switch): LinearLayout {
+            return LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+                setPadding(0, dp(10), 0, dp(10))
+                val copy = LinearLayout(this@MainActivity).apply {
+                    orientation = LinearLayout.VERTICAL
+                    addView(label(title).apply { setTypeface(typeface, Typeface.BOLD) })
+                    addView(detail(description).apply { setPadding(0, dp(3), 0, 0) })
+                }
+                addView(copy, LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = dp(12) })
+                control.contentDescription = title
+                control.thumbTintList = android.content.res.ColorStateList(
+                    arrayOf(intArrayOf(-android.R.attr.state_enabled), intArrayOf(android.R.attr.state_checked), intArrayOf()),
+                    intArrayOf(0xFFCAD0DA.toInt(), blue, 0xFF8A95A6.toInt()))
+                control.trackTintList = android.content.res.ColorStateList(
+                    arrayOf(intArrayOf(-android.R.attr.state_enabled), intArrayOf(android.R.attr.state_checked), intArrayOf()),
+                    intArrayOf(0xFFE1E5EA.toInt(), 0xFFB6C8FA.toInt(), 0xFFD0D8E2.toInt()))
+                addView(control, LinearLayout.LayoutParams(-2, -2))
+                setOnClickListener { if (control.isEnabled) control.isChecked = !control.isChecked }
+            }
         }
         fun centered(view: View, width: Int, height: Int, top: Int = 0, bottom: Int = 0) {
             layout.addView(view, LinearLayout.LayoutParams(width, height).apply {
@@ -99,7 +152,7 @@ class MainActivity : Activity() {
                 addState(intArrayOf(android.R.attr.state_pressed), rounded(0xFF1035A6.toInt(), 100))
                 addState(intArrayOf(), rounded(blue, 100))
             }
-            setPadding(dp(36), dp(36), dp(36), dp(36))
+            setPadding(dp(22), dp(22), dp(22), dp(22))
             scaleType = ImageView.ScaleType.FIT_CENTER
             setOnClickListener { if (recording.get()) { recording.set(false); isEnabled = false } else start() }
         }
@@ -147,22 +200,67 @@ class MainActivity : Activity() {
             background = rounded(surface, 16); setPadding(dp(16), dp(16), dp(16), dp(16))
         }
         centered(result, -1, -2, 16, 8)
-        layout.addView(button("Copiar texto") {
+        layout.addView(button("Copiar texto", primary = true) {
             (getSystemService(CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(ClipData.newPlainText("Dictado", result.text.toString()))
         })
         layout.addView(settings)
-        settings.addView(sectionTitle("Dictado y modelos"))
-        settings.addView(label("TinyASR · Procesamiento en este dispositivo"))
-        settings.addView(button("Buscar actualizaciones") { updates.show() })
-        settings.addView(label("El botón flotante aparece al escribir en otras aplicaciones. Requiere Android 13 o superior."))
-        modelButton = button("Importar / reemplazar modelo ASR") { pick(1) }
-        vadButton = button("Importar / reemplazar VAD") { pick(2) }
-        settings.addView(sectionTitle("Modelos de reconocimiento"))
-        downloadAllButton = button("Descargar modelos necesarios (34 MB)") { downloadModels(listOfNotNull(ModelDownload.ASR.takeUnless { models.acoustic.isFile }, ModelDownload.VAD.takeUnless { models.vad.isFile })) }
+        settings.addView(sectionTitle("Ajustes").apply { textSize = 25f; setPadding(0, dp(24), 0, dp(4)) })
+        settings.addView(detail("Personalizá el dictado y administrá tus modelos."))
+        val dictationCard = card(settings, "Dictado", "Reconocimiento de voz en este dispositivo.")
+        dictationCard.addView(label("Idioma").apply { setTypeface(typeface, Typeface.BOLD) })
+        language = EditText(this).apply {
+            hint = "Código de idioma (es, en...)"; setSingleLine(true)
+            setText(prefs.getString("language", "es"))
+            background = rounded(Color.WHITE, 12); setPadding(dp(12), dp(12), dp(12), dp(12))
+            setTextColor(ink); textSize = 16f
+        }
+        action(dictationCard, language)
+        val punctuationToggle = Switch(this).apply {
+            isChecked = PunctuationMode.fromPreference(prefs.getString(PunctuationMode.PREF_KEY, null)) == PunctuationMode.NATURAL
+            setOnCheckedChangeListener { _, checked ->
+                prefs.edit().putString(PunctuationMode.PREF_KEY,
+                    (if (checked) PunctuationMode.NATURAL else PunctuationMode.ORIGINAL).name).apply()
+            }
+        }
+        dictationCard.addView(toggle("Puntuación natural", "Menos puntos por pausas breves (español).", punctuationToggle))
+        val previewToggle = Switch(this).apply {
+            isChecked = prefs.getBoolean(StreamingSettings.PREVIEW, true)
+            isEnabled = prefs.getBoolean(StreamingSettings.ENABLED, true)
+            setOnCheckedChangeListener { _, checked -> prefs.edit().putBoolean(StreamingSettings.PREVIEW, checked).apply() }
+        }
+        val streamingToggle = Switch(this).apply {
+            isChecked = prefs.getBoolean(StreamingSettings.ENABLED, true)
+            setOnCheckedChangeListener { _, checked ->
+                prefs.edit().putBoolean(StreamingSettings.ENABLED, checked).apply()
+                previewToggle.isEnabled = checked
+            }
+        }
+        dictationCard.addView(toggle("Inferencia en streaming", "Procesa el audio mientras hablás.", streamingToggle))
+        dictationCard.addView(toggle("Vista previa", "Muestra el texto provisional durante el dictado.", previewToggle))
+        val dictionary = DictionaryPreferences(prefs)
+        val dictionaryCard = card(settings, "Diccionario")
+        val dictionaryToggle = Switch(this).apply {
+            isChecked = dictionary.enabled
+            setOnCheckedChangeListener { _, checked -> dictionary.enabled = checked }
+        }
+        dictionaryCard.addView(toggle("Diccionario personalizado", "Aplica tus reemplazos al texto reconocido.", dictionaryToggle))
+        action(dictionaryCard, button("Editar diccionario") { DictionaryDialog(this, dictionary).show() })
+        val modelsCard = card(settings, "Modelos de reconocimiento", "TinyASR + Silero VAD. Disponibles sin conexión una vez instalados.")
+        modelStatus = detail("").apply {
+            setTextColor(blue); setTypeface(typeface, Typeface.BOLD)
+        }
+        modelsCard.addView(modelStatus)
+        modelButton = button("Importar o reemplazar ASR") { pick(1) }
+        vadButton = button("Importar o reemplazar VAD") { pick(2) }
+        downloadAllButton = button("Descargar modelos necesarios", primary = true) {
+            downloadModels(listOfNotNull(ModelDownload.ASR.takeUnless { models.acoustic.isFile }, ModelDownload.VAD.takeUnless { models.vad.isFile }))
+        }
         downloadAsrButton = button("Descargar TinyASR") { downloadModels(listOf(ModelDownload.ASR)) }
         downloadVadButton = button("Descargar Silero VAD") { downloadModels(listOf(ModelDownload.VAD)) }
-        settings.addView(downloadAllButton); settings.addView(downloadAsrButton); settings.addView(downloadVadButton)
-        settings.addView(modelButton); settings.addView(vadButton)
+        action(modelsCard, downloadAllButton)
+        action(modelsCard, downloadAsrButton); action(modelsCard, downloadVadButton)
+        action(modelsCard, modelButton); action(modelsCard, vadButton)
+        val memoryCard = card(settings, "Rendimiento", "Mantener el modelo en RAM acelera el inicio del siguiente dictado.")
         val cacheButton = button("") {}
         fun refreshCacheLabel() {
             val seconds = ModelCacheSettings.normalize(prefs.getInt(ModelCacheSettings.PREF_KEY, ModelCacheSettings.DEFAULT_SECONDS))
@@ -184,43 +282,20 @@ class MainActivity : Activity() {
                 .setNegativeButton("Cerrar", null)
                 .show()
         }
-        settings.addView(cacheButton)
-        settings.addView(button("Liberar modelo de RAM") {
+        action(memoryCard, cacheButton)
+        action(memoryCard, button("Liberar modelo de RAM") {
             TinyAsrModelCache.invalidate()
             Toast.makeText(this, "El modelo se liberará al terminar el dictado activo, si lo hay.", Toast.LENGTH_SHORT).show()
         })
-        language = EditText(this).apply { hint = "Idioma (es, en...)"; setSingleLine(true); setText(prefs.getString("language", "es")) }
-        settings.addView(language)
-        settings.addView(CheckBox(this).apply {
-            text = "Puntuación natural (español): menos puntos por pausas breves"
-            isChecked = PunctuationMode.fromPreference(prefs.getString(PunctuationMode.PREF_KEY, null)) == PunctuationMode.NATURAL
-            setOnCheckedChangeListener { _, checked ->
-                prefs.edit().putString(PunctuationMode.PREF_KEY,
-                    (if (checked) PunctuationMode.NATURAL else PunctuationMode.ORIGINAL).name).apply()
-            }
+        val appCard = card(settings, "Aplicación", "Voice · Versión " + packageManager.getPackageInfo(packageName, 0).versionName)
+        action(appCard, button("Buscar actualizaciones", primary = true) { updates.show() })
+        appCard.addView(detail("El botón flotante aparece al escribir en otras aplicaciones (Android 13 o superior).").apply {
+            setPadding(0, dp(12), 0, 0)
         })
-        val previewToggle = CheckBox(this).apply {
-            text = "Mostrar texto provisional mientras hablo"
-            isChecked = prefs.getBoolean(StreamingSettings.PREVIEW, true)
-            isEnabled = prefs.getBoolean(StreamingSettings.ENABLED, true)
-            setOnCheckedChangeListener { _, checked -> prefs.edit().putBoolean(StreamingSettings.PREVIEW, checked).apply() }
-        }
-        settings.addView(CheckBox(this).apply {
-            text = "Inferencia en streaming"
-            isChecked = prefs.getBoolean(StreamingSettings.ENABLED, true)
-            setOnCheckedChangeListener { _, checked ->
-                prefs.edit().putBoolean(StreamingSettings.ENABLED, checked).apply()
-                previewToggle.isEnabled = checked
-            }
+        action(settings, button("Cerrar ajustes") {
+            settings.visibility = View.GONE
+            layout.requestRectangleOnScreen(android.graphics.Rect(0, 0, layout.width, dp(220)), false)
         })
-        settings.addView(previewToggle)
-        val dictionary = DictionaryPreferences(prefs)
-        settings.addView(CheckBox(this).apply {
-            text = "Usar diccionario personalizado"
-            isChecked = dictionary.enabled
-            setOnCheckedChangeListener { _, checked -> dictionary.enabled = checked }
-        })
-        settings.addView(button("Editar diccionario") { DictionaryDialog(this, dictionary).show() })
         settings.visibility = if (models.acoustic.isFile && models.vad.isFile) View.GONE else View.VISIBLE
         setContentView(ScrollView(this).apply {
             addView(layout); isFillViewport = true
@@ -236,6 +311,8 @@ class MainActivity : Activity() {
         settingsState()
     }
     private fun renderRecord(active: Boolean) {
+        val padding = ((if (active) 36 else 22) * resources.displayMetrics.density + 0.5f).toInt()
+        record.setPadding(padding, padding, padding, padding)
         record.setImageResource(if (active) R.drawable.voice_stop else R.drawable.voice_mark)
         record.setColorFilter(Color.WHITE)
         record.contentDescription = if (active) "Terminar dictado" else "Empezar a dictar"
@@ -247,10 +324,13 @@ class MainActivity : Activity() {
         record.isEnabled = !busy && models.acoustic.isFile && models.vad.isFile
         modelButton.isEnabled = !busy; vadButton.isEnabled = !busy; language.isEnabled = !busy
         downloadAllButton.isEnabled = !busy && !(models.acoustic.isFile && models.vad.isFile)
-        downloadAllButton.text = if (models.acoustic.isFile && models.vad.isFile) "Modelos necesarios instalados" else "Descargar modelos necesarios (hasta 34 MB)"
+        val installed = models.acoustic.isFile && models.vad.isFile
+        downloadAllButton.visibility = if (installed) View.GONE else View.VISIBLE
+        downloadAllButton.text = "Descargar modelos necesarios (hasta 34 MB)"
+        modelStatus.text = if (installed) "Modelos instalados · Listos para dictar" else "Faltan modelos por instalar"
         downloadAsrButton.isEnabled = !busy; downloadVadButton.isEnabled = !busy
-        downloadAsrButton.text = if (models.acoustic.isFile) "TinyASR instalado · Volver a descargar (32 MB)" else "Descargar TinyASR (32 MB)"
-        downloadVadButton.text = if (models.vad.isFile) "Silero VAD instalado · Volver a descargar (2 MB)" else "Descargar Silero VAD (2 MB)"
+        downloadAsrButton.text = if (models.acoustic.isFile) "Volver a descargar TinyASR (32 MB)" else "Descargar TinyASR (32 MB)"
+        downloadVadButton.text = if (models.vad.isFile) "Volver a descargar Silero VAD (2 MB)" else "Descargar Silero VAD (2 MB)"
         status.text = if (models.acoustic.isFile && models.vad.isFile) "Listo para dictar · Sin conexión" else "Descargá los modelos o importalos manualmente."
     }
     private fun updateFloatingState() {
@@ -290,13 +370,13 @@ class MainActivity : Activity() {
 
     private fun downloadModels(items: List<ModelDownload>) {
         if (busy || items.isEmpty()) return
-        busy = true; settingsState(); status.text = "Preparando descarga..."
+        busy = true; settingsState(); status.text = "Preparando descarga..."; modelStatus.text = status.text
         executor.execute {
             val error = runCatching {
                 for (item in items) {
                     val target = if (item == ModelDownload.ASR) models.acoustic else models.vad
                     ModelDownloader.install(item, target, { destroyed }) { progress ->
-                        runOnUiThread { if (!destroyed) status.text = "${item.title}: $progress" }
+                        runOnUiThread { if (!destroyed) { status.text = "${item.title}: $progress"; modelStatus.text = status.text } }
                     }
                     TinyAsrModelCache.invalidate()
                 }
@@ -304,7 +384,7 @@ class MainActivity : Activity() {
             runOnUiThread {
                 if (!destroyed) {
                     busy = false; settingsState()
-                    if (error != null) status.text = "No se pudo descargar: ${error.message ?: "Comprobá la conexión y reintentá."}"
+                    if (error != null) { status.text = "No se pudo descargar: ${error.message ?: "Comprobá la conexión y reintentá."}"; modelStatus.text = status.text }
                 }
             }
         }
@@ -318,7 +398,7 @@ class MainActivity : Activity() {
         if (resultCode != RESULT_OK || requestCode !in 1..2) return
         val uri = data?.data ?: return
         val target = if (requestCode == 1) models.acoustic else models.vad
-        busy = true; settingsState(); status.text = "Importando..."
+        busy = true; settingsState(); status.text = "Importando..."; modelStatus.text = status.text
         executor.execute {
             val tmp = File(target.parentFile, target.name + ".tmp")
             val error = runCatching {
@@ -342,7 +422,7 @@ class MainActivity : Activity() {
                 TinyAsrModelCache.invalidate()
             }.exceptionOrNull()
             tmp.delete()
-            runOnUiThread { if (!destroyed) { busy = false; settingsState(); error?.let { status.text = "Error: ${it.message}" } } }
+            runOnUiThread { if (!destroyed) { busy = false; settingsState(); error?.let { status.text = "Error: ${it.message}"; modelStatus.text = status.text } } }
         }
     }
     private fun start() {
