@@ -45,6 +45,13 @@ class MainActivity : Activity() {
     private lateinit var downloadVadButton: Button
     private lateinit var downloadAllButton: Button
     private lateinit var floatingButton: Button
+    private lateinit var settingsButton: Button
+    private lateinit var modelSummary: TextView
+    private lateinit var modelHeader: View
+    private var settingsVisible = false
+    private var expandedSection: String? = null
+    private var returnToDictation: (() -> Unit)? = null
+    private var backCallback: android.window.OnBackInvokedCallback? = null
     private val registry = EngineRegistry(listOf(TinyAsrEngine()))
     private val updates by lazy { UpdateController(this) }
     private val prefs by lazy { getSharedPreferences("dictation", MODE_PRIVATE) }
@@ -84,23 +91,94 @@ class MainActivity : Activity() {
             elevation = 0f; stateListAnimator = null
             setOnClickListener { cb() }
         }
-        fun sectionTitle(s: String) = label(s).apply {
-            textSize = 19f; setTypeface(typeface, Typeface.BOLD)
-            setPadding(0, 0, 0, dp(6))
-        }
         fun detail(s: String) = label(s).apply {
             textSize = 14f; setTextColor(0xFF526176.toInt())
             setPadding(0, 0, 0, dp(8))
         }
-        fun card(parent: LinearLayout, title: String, description: String? = null): LinearLayout {
-            return LinearLayout(this).apply {
+        // Both screens use the same views and preferences; no activity restart on navigation.
+        val settingsPage = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL; setBackgroundColor(Color.WHITE)
+            isFocusableInTouchMode = true
+        }
+        val settings = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(20), dp(12), dp(20), dp(24))
+        }
+        val settingsScroll = ScrollView(this).apply {
+            isFillViewport = true; addView(settings)
+            clipToPadding = false; isVerticalScrollBarEnabled = false
+        }
+        data class Section(val outer: LinearLayout, val header: LinearLayout, val body: LinearLayout,
+                           val arrow: ImageView, val description: TextView, val title: String)
+        val sections = linkedMapOf<String, Section>()
+
+        fun selectSection(key: String?, scrollTo: Boolean = false) {
+            expandedSection = key
+            sections.forEach { (id, section) ->
+                val open = id == key
+                section.body.visibility = if (open) View.VISIBLE else View.GONE
+                section.arrow.rotation = if (open) 180f else 0f
+                section.header.contentDescription = section.title + ". " + section.description.text +
+                    if (open) ". Expandido. Tocá para contraer." else ". Contraído. Tocá para expandir."
+                if (Build.VERSION.SDK_INT >= 30) {
+                    section.header.stateDescription = if (open) "Expandido" else "Contraído"
+                }
+            }
+            if (scrollTo && key != null) {
+                val target = sections[key]?.outer
+                settingsScroll.post {
+                    if (expandedSection == key && target != null) settingsScroll.smoothScrollTo(0, target.top)
+                }
+            }
+        }
+
+        fun card(key: String, title: String, description: String, icon: Int): LinearLayout {
+            val outer = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
                 background = rounded(surface, 18)
-                setPadding(dp(16), dp(16), dp(16), dp(16))
-                parent.addView(this, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(12) })
-                addView(sectionTitle(title))
-                if (description != null) addView(detail(description))
             }
+            settings.addView(outer, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(12) })
+            val header = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                minimumHeight = dp(76)
+                setPadding(dp(14), dp(14), dp(14), dp(14))
+                background = android.graphics.drawable.RippleDrawable(
+                    android.content.res.ColorStateList.valueOf(0x221746D1), null, rounded(Color.WHITE, 18))
+                isClickable = true; isFocusable = true
+                importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_YES
+            }
+            outer.addView(header, LinearLayout.LayoutParams(-1, -2))
+            header.addView(ImageView(this).apply {
+                setImageResource(icon); setColorFilter(blue)
+                background = rounded(0xFFE0E8FF.toInt(), 12)
+                setPadding(dp(10), dp(10), dp(10), dp(10))
+                importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+            }, LinearLayout.LayoutParams(dp(44), dp(44)).apply { marginEnd = dp(12) })
+            val subtitle = detail(description).apply { setPadding(0, dp(2), 0, 0) }
+            val copy = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
+                addView(label(title).apply { textSize = 17f; setTypeface(typeface, Typeface.BOLD) })
+                addView(subtitle)
+            }
+            header.addView(copy, LinearLayout.LayoutParams(0, -2, 1f))
+            val arrow = ImageView(this).apply {
+                setImageResource(R.drawable.voice_chevron); setColorFilter(blue)
+                importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+            }
+            header.addView(arrow, LinearLayout.LayoutParams(dp(24), dp(24)).apply { marginStart = dp(10) })
+            val body = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(dp(16), dp(2), dp(16), dp(16))
+                visibility = View.GONE
+                addView(View(this@MainActivity).apply { setBackgroundColor(0xFFD8E0EC.toInt()) },
+                    LinearLayout.LayoutParams(-1, dp(1)).apply { bottomMargin = dp(12) })
+            }
+            outer.addView(body)
+            sections[key] = Section(outer, header, body, arrow, subtitle, title)
+            header.setOnClickListener { selectSection(if (expandedSection == key) null else key, scrollTo = true) }
+            return body
         }
         fun action(parent: LinearLayout, control: View) {
             parent.addView(control, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
@@ -178,14 +256,45 @@ class MainActivity : Activity() {
         floatingButton = button("Dictado flotante") { configureFloating() }
         quickAction(floatingButton)
         quick.addView(floatingButton, LinearLayout.LayoutParams(0, -2, 1f))
-        val settings = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        val settingsButton = button("Ajustes") {
-            val open = settings.visibility != View.VISIBLE
-            settings.visibility = if (open) View.VISIBLE else View.GONE
-            if (open) settings.post {
-                settings.requestRectangleOnScreen(android.graphics.Rect(0, 0, settings.width, dp(220)), false)
+        val homeScroll = ScrollView(this).apply {
+            addView(layout); isFillViewport = true
+        }
+        fun showSettings(section: String? = null) {
+            if (settingsVisible) return
+            settingsVisible = true
+            // Leave editing focus on the main screen before switching pages.
+            (getSystemService(INPUT_METHOD_SERVICE) as android.view.inputmethod.InputMethodManager)
+                .hideSoftInputFromWindow(layout.windowToken, 0)
+            homeScroll.visibility = View.GONE
+            settingsPage.visibility = View.VISIBLE
+            selectSection(section)
+            settingsScroll.scrollTo(0, 0)
+            settingsPage.requestFocus()
+            if (Build.VERSION.SDK_INT >= 33) {
+                val callback = android.window.OnBackInvokedCallback { returnToDictation?.invoke() }
+                backCallback = callback
+                onBackInvokedDispatcher.registerOnBackInvokedCallback(
+                    android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT, callback)
             }
         }
+        returnToDictation = {
+            if (settingsVisible) {
+                val lang = language.text.toString().trim().ifBlank { "es" }
+                prefs.edit().putString("language", lang).apply()
+                val keyboard = getSystemService(INPUT_METHOD_SERVICE) as android.view.inputmethod.InputMethodManager
+                keyboard.hideSoftInputFromWindow(settingsPage.windowToken, 0)
+                if (Build.VERSION.SDK_INT >= 33) {
+                    backCallback?.let { onBackInvokedDispatcher.unregisterOnBackInvokedCallback(it) }
+                    backCallback = null
+                }
+                settingsVisible = false
+                settingsPage.visibility = View.GONE
+                homeScroll.visibility = View.VISIBLE
+                expandedSection = null
+                layout.requestFocus()
+            }
+        }
+        settingsButton = button("Ajustes") { showSettings() }
         quickAction(settingsButton)
         quick.addView(settingsButton, LinearLayout.LayoutParams(0, -2, 1f))
         layout.addView(quick)
@@ -203,10 +312,26 @@ class MainActivity : Activity() {
         layout.addView(button("Copiar texto", primary = true) {
             (getSystemService(CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(ClipData.newPlainText("Dictado", result.text.toString()))
         })
-        layout.addView(settings)
-        settings.addView(sectionTitle("Ajustes").apply { textSize = 25f; setPadding(0, dp(24), 0, dp(4)) })
-        settings.addView(detail("Personalizá el dictado y administrá tus modelos."))
-        val dictationCard = card(settings, "Dictado", "Reconocimiento de voz en este dispositivo.")
+        val settingsHeader = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(12), dp(8), dp(20), dp(8))
+        }
+        settingsHeader.addView(ImageButton(this).apply {
+            setImageResource(R.drawable.voice_back); setColorFilter(blue)
+            contentDescription = "Volver al dictado"
+            scaleType = ImageView.ScaleType.CENTER
+            background = android.graphics.drawable.RippleDrawable(
+                android.content.res.ColorStateList.valueOf(0x221746D1), null, rounded(Color.WHITE, 24))
+            setOnClickListener { returnToDictation?.invoke() }
+        }, LinearLayout.LayoutParams(dp(48), dp(48)).apply { marginEnd = dp(8) })
+        settingsHeader.addView(label("Ajustes").apply { textSize = 25f; setTypeface(typeface, Typeface.BOLD) },
+            LinearLayout.LayoutParams(0, -2, 1f))
+        settingsPage.addView(settingsHeader, LinearLayout.LayoutParams(-1, -2))
+        settingsPage.addView(View(this).apply { setBackgroundColor(0xFFE3E8F0.toInt()) },
+            LinearLayout.LayoutParams(-1, dp(1)))
+        settingsPage.addView(settingsScroll, LinearLayout.LayoutParams(-1, 0, 1f))
+
+        val dictationCard = card("dictation", "Dictado", "Idioma, puntuación y streaming", R.drawable.voice_settings_mic)
         dictationCard.addView(label("Idioma").apply { setTypeface(typeface, Typeface.BOLD) })
         language = EditText(this).apply {
             hint = "Código de idioma (es, en...)"; setSingleLine(true)
@@ -238,14 +363,17 @@ class MainActivity : Activity() {
         dictationCard.addView(toggle("Inferencia en streaming", "Procesa el audio mientras hablás.", streamingToggle))
         dictationCard.addView(toggle("Vista previa", "Muestra el texto provisional durante el dictado.", previewToggle))
         val dictionary = DictionaryPreferences(prefs)
-        val dictionaryCard = card(settings, "Diccionario")
+        val dictionaryCard = card("dictionary", "Diccionario", "Palabras y reemplazos personalizados", R.drawable.voice_settings_book)
         val dictionaryToggle = Switch(this).apply {
             isChecked = dictionary.enabled
             setOnCheckedChangeListener { _, checked -> dictionary.enabled = checked }
         }
         dictionaryCard.addView(toggle("Diccionario personalizado", "Aplica tus reemplazos al texto reconocido.", dictionaryToggle))
         action(dictionaryCard, button("Editar diccionario") { DictionaryDialog(this, dictionary).show() })
-        val modelsCard = card(settings, "Modelos de reconocimiento", "TinyASR + Silero VAD. Disponibles sin conexión una vez instalados.")
+        val modelsCard = card("models", "Modelos de reconocimiento", "TinyASR + Silero VAD", R.drawable.voice_settings_layers)
+        val modelSection = requireNotNull(sections["models"])
+        modelSummary = modelSection.description
+        modelHeader = modelSection.header
         modelStatus = detail("").apply {
             setTextColor(blue); setTypeface(typeface, Typeface.BOLD)
         }
@@ -260,7 +388,8 @@ class MainActivity : Activity() {
         action(modelsCard, downloadAllButton)
         action(modelsCard, downloadAsrButton); action(modelsCard, downloadVadButton)
         action(modelsCard, modelButton); action(modelsCard, vadButton)
-        val memoryCard = card(settings, "Rendimiento", "Mantener el modelo en RAM acelera el inicio del siguiente dictado.")
+        val memoryCard = card("performance", "Rendimiento", "Caché y uso de memoria RAM", R.drawable.voice_settings_speed)
+        memoryCard.addView(detail("Mantener el modelo en RAM acelera el inicio del siguiente dictado."))
         val cacheButton = button("") {}
         fun refreshCacheLabel() {
             val seconds = ModelCacheSettings.normalize(prefs.getInt(ModelCacheSettings.PREF_KEY, ModelCacheSettings.DEFAULT_SECONDS))
@@ -287,18 +416,18 @@ class MainActivity : Activity() {
             TinyAsrModelCache.invalidate()
             Toast.makeText(this, "El modelo se liberará al terminar el dictado activo, si lo hay.", Toast.LENGTH_SHORT).show()
         })
-        val appCard = card(settings, "Aplicación", "Voice · Versión " + packageManager.getPackageInfo(packageName, 0).versionName)
-        action(appCard, button("Buscar actualizaciones", primary = true) { updates.show() })
-        appCard.addView(detail("El botón flotante aparece al escribir en otras aplicaciones (Android 13 o superior).").apply {
-            setPadding(0, dp(12), 0, 0)
-        })
-        action(settings, button("Cerrar ajustes") {
-            settings.visibility = View.GONE
-            layout.requestRectangleOnScreen(android.graphics.Rect(0, 0, layout.width, dp(220)), false)
-        })
-        settings.visibility = if (models.acoustic.isFile && models.vad.isFile) View.GONE else View.VISIBLE
-        setContentView(ScrollView(this).apply {
-            addView(layout); isFillViewport = true
+        val appVersion = packageManager.getPackageInfo(packageName, 0).versionName
+        val appCard = card("application", "Aplicación", "Voice · Versión " + appVersion, R.drawable.voice_settings_gear)
+        appCard.addView(detail("El botón flotante aparece al escribir en otras aplicaciones (Android 13 o superior)."))
+        action(appCard, button("Configurar dictado flotante") { configureFloating() }.apply { isEnabled = Build.VERSION.SDK_INT >= 33 })
+        // Keep updates visible: checking them should never require opening a category.
+        action(settings, button("Buscar actualizaciones", primary = true) { updates.show() })
+        selectSection(null)
+
+        val root = FrameLayout(this).apply {
+            setBackgroundColor(Color.WHITE)
+            addView(homeScroll, FrameLayout.LayoutParams(-1, -1))
+            addView(settingsPage, FrameLayout.LayoutParams(-1, -1))
             if (Build.VERSION.SDK_INT >= 35) setOnApplyWindowInsetsListener { view, insets ->
                 val types = android.view.WindowInsets.Type.systemBars() or
                     android.view.WindowInsets.Type.displayCutout() or android.view.WindowInsets.Type.ime()
@@ -306,8 +435,15 @@ class MainActivity : Activity() {
                 view.setPadding(safe.left, safe.top, safe.right, safe.bottom)
                 insets
             }
-        })
+        }
+        settingsPage.visibility = View.GONE
+        setContentView(root)
         layout.requestFocus()
+        if (savedInstanceState?.getBoolean("settings_visible") == true) {
+            showSettings(savedInstanceState.getString("settings_section"))
+        } else if (savedInstanceState == null && !(models.acoustic.isFile && models.vad.isFile)) {
+            showSettings("models")
+        }
         settingsState()
     }
     private fun renderRecord(active: Boolean) {
@@ -322,16 +458,20 @@ class MainActivity : Activity() {
     private fun settingsState() {
         if (::floatingButton.isInitialized) updateFloatingState()
         record.isEnabled = !busy && models.acoustic.isFile && models.vad.isFile
+        settingsButton.isEnabled = !busy
         modelButton.isEnabled = !busy; vadButton.isEnabled = !busy; language.isEnabled = !busy
         downloadAllButton.isEnabled = !busy && !(models.acoustic.isFile && models.vad.isFile)
         val installed = models.acoustic.isFile && models.vad.isFile
         downloadAllButton.visibility = if (installed) View.GONE else View.VISIBLE
         downloadAllButton.text = "Descargar modelos necesarios (hasta 34 MB)"
         modelStatus.text = if (installed) "Modelos instalados · Listos para dictar" else "Faltan modelos por instalar"
+        modelSummary.text = if (installed) "TinyASR + Silero VAD · Instalados" else "Faltan modelos por instalar"
+        val modelState = if (expandedSection == "models") "Expandido. Tocá para contraer." else "Contraído. Tocá para expandir."
+        modelHeader.contentDescription = "Modelos de reconocimiento. " + modelSummary.text + ". " + modelState
         downloadAsrButton.isEnabled = !busy; downloadVadButton.isEnabled = !busy
         downloadAsrButton.text = if (models.acoustic.isFile) "Volver a descargar TinyASR (32 MB)" else "Descargar TinyASR (32 MB)"
         downloadVadButton.text = if (models.vad.isFile) "Volver a descargar Silero VAD (2 MB)" else "Descargar Silero VAD (2 MB)"
-        status.text = if (models.acoustic.isFile && models.vad.isFile) "Listo para dictar · Sin conexión" else "Descargá los modelos o importalos manualmente."
+        status.text = if (models.acoustic.isFile && models.vad.isFile) "Listo para dictar · Sin conexión" else "Instalá los modelos desde Ajustes."
     }
     private fun updateFloatingState() {
         val manager = getSystemService(ACCESSIBILITY_SERVICE) as AccessibilityManager
@@ -467,5 +607,22 @@ class MainActivity : Activity() {
         }
     }
     override fun onPause() { updates.onPause(); recording.set(false); super.onPause() }
-    override fun onDestroy() { updates.close(); destroyed = true; recording.set(false); executor.shutdown(); super.onDestroy() }
+    @Deprecated("Legacy Android back")
+    override fun onBackPressed() {
+        if (settingsVisible) returnToDictation?.invoke() else super.onBackPressed()
+    }
+    override fun onSaveInstanceState(outState: Bundle) {
+        if (settingsVisible) prefs.edit().putString("language", language.text.toString().trim().ifBlank { "es" }).apply()
+        outState.putBoolean("settings_visible", settingsVisible)
+        outState.putString("settings_section", expandedSection)
+        super.onSaveInstanceState(outState)
+    }
+    override fun onDestroy() {
+        if (Build.VERSION.SDK_INT >= 33) {
+            backCallback?.let { onBackInvokedDispatcher.unregisterOnBackInvokedCallback(it) }
+            backCallback = null
+        }
+        returnToDictation = null
+        updates.close(); destroyed = true; recording.set(false); executor.shutdown(); super.onDestroy()
+    }
 }

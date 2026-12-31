@@ -2,7 +2,9 @@
 
 Proyecto personal de dictado offline, Android primero. No necesita servidor, cuenta ni suscripción. Anteriormente Dictado Local.
 
-## Estado: 0.10.4 (actualización en un paso)
+## Estado: 0.11.0 (ajustes de navegación)
+
+- Ajustes en una pantalla independiente, secciones plegables (solo una abierta a la vez), navegación de regreso al dictado y acceso directo a actualizaciones.
 
 - Nueva identidad azul Francia (#1746D1), icono de ondas en V, botón flotante y pantalla principal rediseñada. Los ajustes y modelos siguen disponibles. No cambia el identificador del paquete, firma ni archivos del actualizador.
 
