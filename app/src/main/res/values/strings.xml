@@ -1,4 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="app_name">Voice</string>
     <string name="dictation_accessibility_description">Muestra un botón al enfocar un campo de texto con el teclado visible. Graba solo al pulsar Dictar e inserta el reconocimiento local en el cursor. No lee el texto existente, no registra pulsaciones y no envía mensajes ni audio.</string>
 </resources>

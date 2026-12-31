@@ -279,11 +279,11 @@ class DictationAccessibilityService : AccessibilityService() {
                 minWidth = 0; minimumWidth = 0; minHeight = 0; minimumHeight = 0
                 setPadding(0, 0, 0, 0)
                 setTextColor(Color.WHITE)
-                background = circle(Color.rgb(22, 75, 60))
+                background = circle(getColor(R.color.voice_blue))
                 isFocusable = false
                 setOnClickListener { onClick() }
             }
-            primary = button("🎙", "Iniciar dictado; arrastrar para mover") { handlePrimary() }.apply {
+            primary = button("", "Iniciar dictado; arrastrar para mover") { handlePrimary() }.apply {
                 foreground = null
                 foregroundGravity = Gravity.CENTER
             }
@@ -320,34 +320,35 @@ class DictationAccessibilityService : AccessibilityService() {
         val active = session?.cancelled?.get() == false
         primary?.apply {
             val label = when (phase) {
-                Phase.IDLE -> "🎙"
+                Phase.IDLE -> ""
                 Phase.RECORDING -> if (active) "" else "…"
                 Phase.PROCESSING -> "…"
             }
             if (text.toString() != label) text = label
-            // Stop is geometry, not a font glyph: center the square within the actual touch target.
-            val showStop = phase == Phase.RECORDING && active
-            if (showStop && foreground == null) {
-                foreground = GradientDrawable().apply {
-                    shape = GradientDrawable.RECTANGLE
-                    setColor(Color.WHITE)
-                    setSize(dp(10), dp(10))
-                }
-            } else if (!showStop && foreground != null) {
-                foreground = null
-            }
             contentDescription = when (phase) {
                 Phase.IDLE -> "Iniciar dictado; arrastrar para mover"
                 Phase.RECORDING -> if (active) "Terminar dictado; arrastrar para mover" else "Deteniendo"
                 Phase.PROCESSING -> "Procesando dictado; arrastrar para mover"
             }
             val color = when (phase) {
-                Phase.IDLE -> Color.rgb(22, 75, 60)
+                Phase.IDLE -> getColor(R.color.voice_blue)
                 Phase.RECORDING -> if (active) Color.rgb(167, 44, 47) else Color.DKGRAY
                 Phase.PROCESSING -> Color.DKGRAY
             }
             // Remain touchable while processing so dragging still works.
-            if (tag != color) { background = circle(color); tag = color }
+            if (tag != color) {
+                background = circle(color)
+                foreground = when {
+                    phase == Phase.IDLE -> getDrawable(R.drawable.voice_mark)?.mutate()?.apply { setTint(Color.WHITE) }
+                    phase == Phase.RECORDING && active -> GradientDrawable().apply {
+                        shape = GradientDrawable.RECTANGLE
+                        setColor(Color.WHITE)
+                        setSize(dp(10), dp(10))
+                    }
+                    else -> null
+                }
+                tag = color
+            }
         }
         val nextVisibility = if (phase != Phase.IDLE && active) View.VISIBLE else View.GONE
         if (cancel?.visibility != nextVisibility) {
@@ -368,7 +369,7 @@ class DictationAccessibilityService : AccessibilityService() {
                 maxLines = 3
                 ellipsize = TextUtils.TruncateAt.END
                 setPadding(dp(10), dp(6), dp(10), dp(6))
-                background = GradientDrawable().apply { setColor(Color.rgb(35, 48, 44)); cornerRadius = dp(12).toFloat() }
+                background = GradientDrawable().apply { setColor(getColor(R.color.voice_ink)); cornerRadius = dp(12).toFloat() }
                 importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
                 this.text = value
             }
@@ -436,7 +437,7 @@ class DictationAccessibilityService : AccessibilityService() {
         if (phase != Phase.IDLE || keyboardBounds() == null) return
         val editor = eligibleEditor() ?: return
         if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
-            toast("Abrí Dictado Local y concedé permiso de micrófono.")
+            toast("Abrí Voice y concedé permiso de micrófono.")
             return
         }
         val files = models()

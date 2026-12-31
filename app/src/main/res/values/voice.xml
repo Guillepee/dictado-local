@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="voice_blue">#1746D1</color>
+    <color name="voice_ink">#0B0D12</color>
+    <color name="voice_surface">#EFF2F6</color>
+    <style name="Theme.Voice" parent="@android:style/Theme.Material.Light.NoActionBar">
+        <item name="android:colorAccent">@color/voice_blue</item>
+        <item name="android:colorControlActivated">@color/voice_blue</item>
+        <item name="android:statusBarColor">#FFFFFF</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:navigationBarColor">#FFFFFF</item>
+        <item name="android:windowLightNavigationBar">true</item>
+        <item name="android:windowBackground">#FFFFFF</item>
+    </style>
+</resources>

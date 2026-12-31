@@ -1,8 +1,10 @@
-# Dictado Local
+# Voice
 
-Proyecto personal de dictado offline, Android primero. No necesita servidor, cuenta ni suscripción. Nombre de trabajo provisional.
+Proyecto personal de dictado offline, Android primero. No necesita servidor, cuenta ni suscripción. Anteriormente Dictado Local.
 
-## Estado: 0.9.0 (caché del modelo en RAM)
+## Estado: 0.10.0 (identidad visual Voice)
+
+- Nueva identidad azul Francia (#1746D1), icono de ondas en V, botón flotante y pantalla principal rediseñada. Los ajustes y modelos siguen disponibles. No cambia el identificador del paquete, firma ni archivos del actualizador.
 
 - Captura PCM mono 16 kHz desde micrófono, máximo 60 segundos.
 - Selección explícita de idioma e importación/reemplazo de archivos TinyASR TZF y Silero VAD ONNX, incluidos GZIP.
@@ -28,15 +30,15 @@ La opción **Inferencia en streaming** (activada por defecto) usa la API de sesi
 
 ## Actualizar desde la aplicación
 
-A partir de 0.7.0: abrir **Buscar actualizaciones**, tocar **Buscar actualizaciones** en el diálogo y, si hay una versión superior, descargarla. La aplicación comprueba SHA-256, identificador de paquete, versión y la identidad del certificado de firma antes de abrir el instalador de Android. Android puede solicitar permiso para instalar aplicaciones desde Dictado Local una vez; el usuario debe confirmar cada instalación. No hay instalación silenciosa, ni consulta periódica, ni credenciales. La inferencia continúa sin Internet. Se utiliza exclusivamente el repositorio público Guillepee/dictado-local.
+A partir de 0.7.0: abrir **Buscar actualizaciones**, tocar **Buscar actualizaciones** en el diálogo y, si hay una versión superior, descargarla. La aplicación comprueba SHA-256, identificador de paquete, versión y la identidad del certificado de firma antes de abrir el instalador de Android. Android puede solicitar permiso para instalar aplicaciones desde Voice una vez; el usuario debe confirmar cada instalación. No hay instalación silenciosa, ni consulta periódica, ni credenciales. La inferencia continúa sin Internet. Se utiliza exclusivamente el repositorio público Guillepee/dictado-local.
 
 La automatización publica el APK estable firmado como GitHub Release de main después de superar las pruebas. Se requiere aumentar versionName (formato numérico X.Y.Z) y versionCode para cada release nuevo. No se sobrescriben releases existentes. La primera versión con actualizador se instala manualmente sobre 0.6.0.
 
 ## Dictado flotante (Android 13 o superior)
 
-1. Descargar los modelos dentro de Dictado Local; seleccionar el idioma.
-2. Pulsar **Activar dictado flotante**, conceder permiso de micrófono y habilitar Dictado Local en los ajustes de accesibilidad de Android.
-3. Abrir una aplicación y tocar un campo de texto: cuando el teclado esté visible aparecerá un botón circular con micrófono, inicialmente encima del teclado. Pulsarlo para hablar y pulsar el cuadrado rojo para transcribir e insertar en el cursor; no se envía el mensaje automáticamente.
+1. Descargar los modelos dentro de Voice; seleccionar el idioma.
+2. Pulsar **Activar dictado flotante**, conceder permiso de micrófono y habilitar Voice en los ajustes de accesibilidad de Android.
+3. Abrir una aplicación y tocar un campo de texto: cuando el teclado esté visible aparecerá un botón circular azul con el símbolo Voice, inicialmente encima del teclado. Pulsarlo para hablar y pulsar el cuadrado rojo para transcribir e insertar en el cursor; no se envía el mensaje automáticamente.
 4. Arrastrar el botón con el dedo para moverlo por la pantalla; el desplazamiento no inicia ni termina una grabación. La posición se guarda localmente y se limita al espacio visible. El círculo mide 44 dp y su zona táctil 48 dp; el botón de cancelar solo aparece durante una sesión activa.
 5. Cerrar el teclado o cambiar de campo cancela una sesión pendiente. No se muestra en contraseñas ni en campos que solicitan no personalizar el teclado. El servicio usa metadatos de foco e inserta texto mediante la API de accesibilidad; no lee el texto existente ni registra las pulsaciones. No reemplaza el teclado y no requiere conexión para dictar.
 

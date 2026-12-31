@@ -94,7 +94,7 @@ internal class UpdateController(private val activity: Activity) {
         }
         install.setOnClickListener {
             if (!activity.packageManager.canRequestPackageInstalls()) {
-                status.text = "Permití instalar aplicaciones desde Dictado Local y volvé para tocar Instalar actualización."
+                status.text = "Permití instalar aplicaciones desde Voice y volvé para tocar Instalar actualización."
                 runCatching { activity.startActivity(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
                     Uri.parse("package:" + activity.packageName))) }.onFailure {
                     status.text = "No se pudo abrir el permiso de instalación."
