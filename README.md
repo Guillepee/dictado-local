@@ -2,7 +2,7 @@
 
 Proyecto personal de dictado offline, Android primero. No necesita servidor, cuenta ni suscripción. Nombre de trabajo provisional.
 
-## Estado: 0.3.0 (dictado flotante)
+## Estado: 0.4.0 (botón flotante compacto y arrastrable)
 
 - Captura PCM mono 16 kHz desde micrófono, máximo 60 segundos.
 - Selección explícita de idioma e importación/reemplazo de archivos TinyASR TZF y Silero VAD ONNX, incluidos GZIP.
@@ -10,16 +10,17 @@ Proyecto personal de dictado offline, Android primero. No necesita servidor, cue
 - Transcripción local de una grabación completa, texto editable y copia manual.
 - Sin almacenamiento de audio en disco. No hay backend. El permiso INTERNET se utiliza únicamente para descargar modelos desde Hugging Face.
 
-Aún no es sustituto diario de Wispr Flow: faltan streaming, caché de modelos, catálogo de motores, diccionario y pruebas de calidad. La versión 0.1.0 compiló y fue probada por el usuario en un Moto G56: reconocimiento rápido y funcional. El usuario también confirmó el funcionamiento de la descarga en la versión 0.2.0. Se observó puntuación excesiva en pausas breves; queda para una iteración posterior.
+Aún no es sustituto diario de Wispr Flow: faltan streaming, caché de modelos, catálogo de motores, diccionario y pruebas de calidad. La versión 0.1.0 compiló y fue probada por el usuario en un Moto G56: reconocimiento rápido y funcional. El usuario también confirmó el funcionamiento de la descarga en la versión 0.2.0. La versión 0.3.0 fue probada con éxito por el usuario dictando en ChatGPT. Se observó puntuación excesiva en pausas breves; queda para una iteración posterior.
 
 ## Dictado flotante (Android 13 o superior)
 
 1. Descargar los modelos dentro de Dictado Local; seleccionar el idioma.
 2. Pulsar **Activar dictado flotante**, conceder permiso de micrófono y habilitar Dictado Local en los ajustes de accesibilidad de Android.
-3. Abrir una aplicación y tocar un campo de texto: cuando el teclado esté visible aparecerá **Dictar** encima del teclado. Pulsar para hablar y pulsar **Terminar** para transcribir e insertar en el cursor; no se envía el mensaje automáticamente.
-4. Cerrar el teclado o cambiar de campo cancela una sesión pendiente. No se muestra en contraseñas ni en campos que solicitan no personalizar el teclado. El servicio usa metadatos de foco e inserta texto mediante la API de accesibilidad; no lee el texto existente ni registra las pulsaciones. No reemplaza el teclado y no requiere conexión para dictar.
+3. Abrir una aplicación y tocar un campo de texto: cuando el teclado esté visible aparecerá un botón circular con micrófono, inicialmente encima del teclado. Pulsarlo para hablar y pulsar el cuadrado rojo para transcribir e insertar en el cursor; no se envía el mensaje automáticamente.
+4. Arrastrar el botón con el dedo para moverlo por la pantalla; el desplazamiento no inicia ni termina una grabación. La posición se guarda localmente y se limita al espacio visible. El círculo mide 44 dp y su zona táctil 48 dp; el botón de cancelar solo aparece durante una sesión activa.
+5. Cerrar el teclado o cambiar de campo cancela una sesión pendiente. No se muestra en contraseñas ni en campos que solicitan no personalizar el teclado. El servicio usa metadatos de foco e inserta texto mediante la API de accesibilidad; no lee el texto existente ni registra las pulsaciones. No reemplaza el teclado y no requiere conexión para dictar.
 
-Pruebas manuales pendientes en dispositivo: WhatsApp, Gmail, ChatGPT, campo de contraseña, cambio de campo durante la grabación, cierre del teclado, posición del cursor en mitad de texto y cancelación. Los editores personalizados pueden no ser compatibles.
+Pruebas manuales pendientes para 0.4.0: arrastrar sin grabar, persistencia tras cerrar teclado, rotación, grabar y cancelar desde la nueva posición, WhatsApp, Gmail, campo de contraseña, cambio de campo durante la grabación, cierre del teclado, posición del cursor en mitad de texto y cancelación. Los editores personalizados pueden no ser compatibles.
 
 ## Preparar modelos
 

@@ -9,6 +9,7 @@ import android.graphics.Color
 import android.graphics.PixelFormat
 import android.graphics.Rect
 import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.InsetDrawable
 import android.media.AudioFormat
 import android.media.AudioRecord
 import android.media.MediaRecorder
@@ -17,6 +18,9 @@ import android.os.Handler
 import android.os.Looper
 import android.text.InputType
 import android.view.Gravity
+import android.view.MotionEvent
+import android.view.ViewConfiguration
+import android.view.WindowInsets
 import android.view.View
 import android.view.WindowManager
 import android.view.accessibility.AccessibilityEvent
@@ -44,6 +48,11 @@ class DictationAccessibilityService : AccessibilityService() {
     private var primary: Button? = null
     private var cancel: Button? = null
     private var params: WindowManager.LayoutParams? = null
+    private val positionPrefs by lazy { getSharedPreferences("floating_position", MODE_PRIVATE) }
+    private var positionX: Float? = null
+    private var positionY: Float? = null
+    private var dragging = false
+    private var keyboardTop = 0
     private var generation = 0L
     private var session: Session? = null
     private var phase = Phase.IDLE
@@ -58,6 +67,10 @@ class DictationAccessibilityService : AccessibilityService() {
         super.onServiceConnected()
         if (Build.VERSION.SDK_INT < 33) { disableSelf(); return }
         wm = getSystemService(WINDOW_SERVICE) as WindowManager
+        if (positionPrefs.contains("x") && positionPrefs.contains("y")) {
+            positionX = positionPrefs.getFloat("x", 1f).coerceIn(0f, 1f)
+            positionY = positionPrefs.getFloat("y", 0.5f).coerceIn(0f, 1f)
+        }
         connected = true
         scheduleRefresh()
     }
@@ -149,34 +162,133 @@ class DictationAccessibilityService : AccessibilityService() {
 
     private fun dp(n: Int) = (n * resources.displayMetrics.density + 0.5f).toInt()
 
+    // A 44dp visible circle inside a 48dp touch target. The same slot can hold an app logo later.
+    private fun circle(color: Int, inset: Int = 2) = InsetDrawable(
+        GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(color) }, dp(inset)
+    )
+
+    private fun screenArea(): Rect {
+        val metrics = wm.currentWindowMetrics
+        val bounds = metrics.bounds
+        val insets = metrics.windowInsets.getInsetsIgnoringVisibility(
+            WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout()
+        )
+        return Rect(insets.left, insets.top,
+            (bounds.width() - insets.right).coerceAtLeast(insets.left + dp(48)),
+            (bounds.height() - insets.bottom).coerceAtLeast(insets.top + dp(48)))
+    }
+
+    private fun cancelWidth() = if (cancel?.visibility == View.VISIBLE) dp(40) else 0
+
+    private fun positionPanel(p: WindowManager.LayoutParams, area: Rect) {
+        val width = dp(48)
+        val extra = cancelWidth()
+        val xRange = (area.width() - width).coerceAtLeast(0)
+        val yRange = (area.height() - width).coerceAtLeast(0)
+        val anchorX = area.left + ((positionX ?: 1f) * xRange).toInt()
+        val anchorY = positionY?.let { area.top + (it * yRange).toInt() }
+            ?: (keyboardTop - width - dp(8)).coerceIn(area.top, area.top + yRange)
+        // Keep the microphone fixed when its optional cancel control appears on the left.
+        val newX = (anchorX - extra).coerceIn(area.left, (area.right - width - extra).coerceAtLeast(area.left))
+        val newY = anchorY.coerceIn(area.top, area.top + yRange)
+        if (p.x != newX || p.y != newY) {
+            p.x = newX; p.y = newY
+            overlay?.let { runCatching { wm.updateViewLayout(it, p) } }
+        }
+    }
+
+    private fun useDraggedPosition(anchorX: Int, anchorY: Int) {
+        val area = screenArea()
+        val xRange = (area.width() - dp(48)).coerceAtLeast(1)
+        val yRange = (area.height() - dp(48)).coerceAtLeast(1)
+        positionX = ((anchorX - area.left).toFloat() / xRange).coerceIn(0f, 1f)
+        positionY = ((anchorY - area.top).toFloat() / yRange).coerceIn(0f, 1f)
+        params?.let { positionPanel(it, area) }
+    }
+
+    private fun savePosition() {
+        val x = positionX ?: return
+        val y = positionY ?: return
+        positionPrefs.edit().putFloat("x", x).putFloat("y", y).apply()
+    }
+
+    private fun attachDrag(button: Button) {
+        val slop = ViewConfiguration.get(this).scaledTouchSlop
+        var downX = 0f
+        var downY = 0f
+        var startX = 0
+        var startY = 0
+        button.setOnTouchListener { view, event ->
+            when (event.actionMasked) {
+                MotionEvent.ACTION_DOWN -> {
+                    val p = params ?: return@setOnTouchListener false
+                    downX = event.rawX; downY = event.rawY
+                    startX = p.x + cancelWidth(); startY = p.y
+                    dragging = false
+                    view.isPressed = true
+                    true
+                }
+                MotionEvent.ACTION_MOVE -> {
+                    val dx = event.rawX - downX
+                    val dy = event.rawY - downY
+                    if (!dragging && (dx * dx + dy * dy) > slop.toFloat() * slop) {
+                        dragging = true
+                        view.isPressed = false
+                    }
+                    if (dragging) useDraggedPosition(startX + dx.toInt(), startY + dy.toInt())
+                    true
+                }
+                MotionEvent.ACTION_UP -> {
+                    view.isPressed = false
+                    if (dragging) {
+                        useDraggedPosition(startX + (event.rawX - downX).toInt(), startY + (event.rawY - downY).toInt())
+                        savePosition()
+                    } else {
+                        view.performClick()
+                    }
+                    dragging = false
+                    true
+                }
+                MotionEvent.ACTION_CANCEL -> {
+                    view.isPressed = false
+                    if (dragging) savePosition()
+                    dragging = false
+                    true
+                }
+                else -> true
+            }
+        }
+    }
+
     private fun showOverlay(keyboard: Rect) {
-        val y = (keyboard.top - dp(58)).coerceAtLeast(0)
+        keyboardTop = keyboard.top
         if (overlay == null) {
             val panel = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
-                setPadding(dp(4), dp(4), dp(4), dp(4))
-                background = GradientDrawable().apply {
-                    setColor(Color.rgb(22, 75, 60)); cornerRadius = dp(28).toFloat()
-                }
-                elevation = dp(6).toFloat()
+                elevation = dp(4).toFloat()
             }
-            fun button(label: String, onClick: () -> Unit) = Button(this).apply {
+            fun button(label: String, description: String, onClick: () -> Unit) = Button(this).apply {
                 text = label
+                contentDescription = description
                 isAllCaps = false
-                minWidth = dp(48)
-                minimumWidth = dp(48)
-                minHeight = dp(44)
-                minimumHeight = dp(44)
-                setPadding(dp(10), 0, dp(10), 0)
+                textSize = 20f
+                gravity = Gravity.CENTER
+                minWidth = 0; minimumWidth = 0; minHeight = 0; minimumHeight = 0
+                setPadding(0, 0, 0, 0)
                 setTextColor(Color.WHITE)
-                setBackgroundColor(Color.TRANSPARENT)
+                background = circle(Color.rgb(22, 75, 60))
                 isFocusable = false
                 setOnClickListener { onClick() }
             }
-            primary = button("🎙 Dictar") { handlePrimary() }
-            cancel = button("Cancelar") { cancelSession(); renderPhase() }
-            panel.addView(primary); panel.addView(cancel)
+            primary = button("🎙", "Iniciar dictado; arrastrar para mover") { handlePrimary() }
+            cancel = button("×", "Cancelar dictado") { cancelSession(); renderPhase() }.apply {
+                textSize = 18f
+                background = circle(Color.rgb(70, 70, 70), 3)
+                visibility = View.GONE
+            }
+            panel.addView(cancel, LinearLayout.LayoutParams(dp(40), dp(40)))
+            panel.addView(primary, LinearLayout.LayoutParams(dp(48), dp(48)))
             val p = WindowManager.LayoutParams(
                 WindowManager.LayoutParams.WRAP_CONTENT, WindowManager.LayoutParams.WRAP_CONTENT,
                 WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
@@ -184,32 +296,53 @@ class DictationAccessibilityService : AccessibilityService() {
                     WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
                     WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
                 PixelFormat.TRANSLUCENT
-            ).apply { gravity = Gravity.TOP or Gravity.END; x = dp(12); this.y = y }
+            ).apply { gravity = Gravity.TOP or Gravity.LEFT }
+            renderPhase()
+            positionPanel(p, screenArea())
             try {
                 wm.addView(panel, p)
                 overlay = panel; params = p
+                primary?.let { attachDrag(it) }
             } catch (_: RuntimeException) {
                 primary = null; cancel = null; return
             }
         }
-        if (params?.y != y) {
-            params?.let { it.y = y; overlay?.let { view -> runCatching { wm.updateViewLayout(view, it) } } }
-        }
         renderPhase()
+        if (!dragging) params?.let { positionPanel(it, screenArea()) }
     }
 
     private fun renderPhase() {
         val active = session?.cancelled?.get() == false
-        primary?.text = when (phase) {
-            Phase.IDLE -> "🎙 Dictar"
-            Phase.RECORDING -> if (active) "■ Terminar" else "Deteniendo…"
-            Phase.PROCESSING -> if (active) "Procesando…" else "Cancelando…"
+        primary?.apply {
+            val label = when (phase) {
+                Phase.IDLE -> "🎙"
+                Phase.RECORDING -> if (active) "■" else "…"
+                Phase.PROCESSING -> "…"
+            }
+            if (text.toString() != label) text = label
+            contentDescription = when (phase) {
+                Phase.IDLE -> "Iniciar dictado; arrastrar para mover"
+                Phase.RECORDING -> if (active) "Terminar dictado; arrastrar para mover" else "Deteniendo"
+                Phase.PROCESSING -> "Procesando dictado; arrastrar para mover"
+            }
+            val color = when (phase) {
+                Phase.IDLE -> Color.rgb(22, 75, 60)
+                Phase.RECORDING -> if (active) Color.rgb(167, 44, 47) else Color.DKGRAY
+                Phase.PROCESSING -> Color.DKGRAY
+            }
+            // Remain touchable while processing so dragging still works.
+            if (tag != color) { background = circle(color); tag = color }
         }
-        primary?.isEnabled = phase == Phase.IDLE || (phase == Phase.RECORDING && active)
-        cancel?.visibility = if (phase != Phase.IDLE && active) View.VISIBLE else View.GONE
+        val nextVisibility = if (phase != Phase.IDLE && active) View.VISIBLE else View.GONE
+        if (cancel?.visibility != nextVisibility) {
+            cancel?.visibility = nextVisibility
+            if (!dragging) params?.let { positionPanel(it, screenArea()) }
+        }
     }
 
     private fun hideOverlay() {
+        if (dragging) savePosition()
+        dragging = false
         overlay?.let { runCatching { wm.removeViewImmediate(it) } }
         overlay = null; primary = null; cancel = null; params = null
     }
@@ -221,7 +354,7 @@ class DictationAccessibilityService : AccessibilityService() {
     }
 
     private fun handlePrimary() {
-        if (phase == Phase.RECORDING) {
+        if (phase == Phase.RECORDING && session?.cancelled?.get() == false) {
             recording.set(false)
             phase = Phase.PROCESSING
             renderPhase()
