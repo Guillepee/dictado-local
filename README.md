@@ -2,7 +2,7 @@
 
 Proyecto personal de dictado offline, Android primero. No necesita servidor, cuenta ni suscripción. Nombre de trabajo provisional.
 
-## Estado: 0.4.1 (icono de detener centrado)
+## Estado: 0.5.0 (puntuación natural y preparación de firma estable)
 
 - Captura PCM mono 16 kHz desde micrófono, máximo 60 segundos.
 - Selección explícita de idioma e importación/reemplazo de archivos TinyASR TZF y Silero VAD ONNX, incluidos GZIP.
@@ -10,7 +10,7 @@ Proyecto personal de dictado offline, Android primero. No necesita servidor, cue
 - Transcripción local de una grabación completa, texto editable y copia manual.
 - Sin almacenamiento de audio en disco. No hay backend. El permiso INTERNET se utiliza únicamente para descargar modelos desde Hugging Face.
 
-Aún no es sustituto diario de Wispr Flow: faltan streaming, caché de modelos, catálogo de motores, diccionario y pruebas de calidad. La versión 0.1.0 compiló y fue probada por el usuario en un Moto G56: reconocimiento rápido y funcional. El usuario también confirmó el funcionamiento de la descarga en la versión 0.2.0. La versión 0.3.0 fue probada con éxito por el usuario dictando en ChatGPT. El usuario confirmó que el botón arrastrable de 0.4.0 funciona en WhatsApp; 0.4.1 centra geométricamente el cuadrado de detener. Se observó puntuación excesiva en pausas breves; queda para una iteración posterior.
+Aún no es sustituto diario de Wispr Flow: faltan streaming, caché de modelos, catálogo de motores, diccionario y pruebas de calidad. La versión 0.1.0 compiló y fue probada por el usuario en un Moto G56: reconocimiento rápido y funcional. El usuario también confirmó el funcionamiento de la descarga en la versión 0.2.0. La versión 0.3.0 fue probada con éxito por el usuario dictando en ChatGPT. El usuario confirmó que el botón arrastrable de 0.4.0 funciona en WhatsApp; 0.4.1 centra geométricamente el cuadrado de detener. La versión 0.5.0 incorpora una opción de puntuación natural para español: al unir fragmentos de TinyASR, omite un punto final intermedio si la pausa estimada es de hasta 0,75 segundos, preservando signos de interrogación, exclamación, puntos suspensivos, abreviaturas y el punto final del dictado. Si se desactiva la opción se conserva el resultado original. No añade otro modelo ni servidor. Es una heurística; hay que ajustar el umbral con dictados reales.
 
 ## Dictado flotante (Android 13 o superior)
 
@@ -26,7 +26,15 @@ Pruebas manuales pendientes para 0.4.0: arrastrar sin grabar, persistencia tras 
 
 En la aplicación pulsar **Descargar modelos necesarios** o descargar TinyASR y Silero VAD individualmente. La descarga es desde el repositorio oficial de TelegramMessenger/TinyASR; comprueba SHA-256 del archivo comprimido y reemplaza el modelo solo después de validar y descomprimir por completo. También se mantiene la importación manual. Seleccionar `es` para español. Una vez instalados los modelos, el dictado no necesita conexión.
 
-Los APK de depuración de distintos runners pueden tener certificados diferentes; si Android no permite actualizar, deberá reinstalarse la app y volver a descargar los modelos. La firma estable se abordará antes de una distribución regular.
+## Firma estable de distribución
+
+Los APK de depuración siguen siendo para pruebas y no son actualizables entre runners. La firma de distribución usa una clave PKCS12 permanente, propiedad del usuario, y se configura una sola vez desde un PC de confianza con Java 17, OpenSSL y GitHub CLI autenticado. Desde el repositorio ejecutá:
+
+    bash scripts/setup-signing.sh
+
+El script genera la clave fuera de Git (o reutiliza la existente), solicita su contraseña sin mostrarla, sube la clave cifrada y la contraseña a GitHub Actions Secrets, fija la huella pública del certificado en una variable y dispara una compilación. Guardá una copia segura del archivo PKCS12 y su contraseña por separado. No publiques estos archivos ni compartas la contraseña.
+
+La compilación de main produce el artefacto **dictado-local-signed** solo cuando existen los dos secretos y la huella coincide con el APK firmado. Los secretos no se usan en pull requests. Si no se ha configurado la clave, solo se genera el artefacto debug. El primer APK permanentemente firmado requiere desinstalar la antigua versión debug una última vez. Las futuras actualizaciones con el mismo certificado y un versionCode creciente conservarán modelos y configuración.
 
 ## Compilar (Linux / Android Studio)
 

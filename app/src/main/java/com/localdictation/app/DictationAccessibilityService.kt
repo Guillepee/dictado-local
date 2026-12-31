@@ -382,7 +382,9 @@ class DictationAccessibilityService : AccessibilityService() {
         }
         val files = models()
         if (!files.acoustic.isFile || !files.vad.isFile) return
-        val lang = getSharedPreferences("dictation", MODE_PRIVATE).getString("language", "es") ?: "es"
+        val prefs = getSharedPreferences("dictation", MODE_PRIVATE)
+        val lang = prefs.getString("language", "es") ?: "es"
+        val punctuation = PunctuationMode.fromPreference(prefs.getString(PunctuationMode.PREF_KEY, null))
         val current = Session(generation, editor.packageName)
         session = current
         recording.set(true)
@@ -393,7 +395,7 @@ class DictationAccessibilityService : AccessibilityService() {
                 val pcm = capture(current)
                 check(!current.cancelled.get()) { "Dictado cancelado" }
                 main.post { if (session === current) { phase = Phase.PROCESSING; renderPhase() } }
-                registry.get("tinyasr").transcribe(pcm, lang, files)
+                registry.get("tinyasr").transcribe(pcm, lang, files, punctuation)
             }
             main.post {
                 if (session !== current) return@post

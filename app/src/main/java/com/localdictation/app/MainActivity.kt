@@ -67,6 +67,14 @@ class MainActivity : Activity() {
         layout.addView(modelButton); layout.addView(vadButton)
         language = EditText(this).apply { hint = "Idioma (es, en...)"; setSingleLine(true); setText(prefs.getString("language", "es")) }
         layout.addView(language)
+        layout.addView(CheckBox(this).apply {
+            text = "Puntuación natural (español): menos puntos por pausas breves"
+            isChecked = PunctuationMode.fromPreference(prefs.getString(PunctuationMode.PREF_KEY, null)) == PunctuationMode.NATURAL
+            setOnCheckedChangeListener { _, checked ->
+                prefs.edit().putString(PunctuationMode.PREF_KEY,
+                    (if (checked) PunctuationMode.NATURAL else PunctuationMode.ORIGINAL).name).apply()
+            }
+        })
         record = button("Grabar") { if (recording.get()) { recording.set(false); record.isEnabled = false } else start() }
         layout.addView(record)
         status = label(""); layout.addView(status)
@@ -186,6 +194,7 @@ class MainActivity : Activity() {
         }
         val lang = language.text.toString().trim().ifBlank { "es" }
         prefs.edit().putString("language",lang).apply()
+        val punctuation = PunctuationMode.fromPreference(prefs.getString(PunctuationMode.PREF_KEY, null))
         busy = true; recording.set(true); settingsState(); record.isEnabled = true
         record.text = "Terminar"; status.text = "Escuchando... (máximo 60 s)"
         executor.execute {
@@ -210,7 +219,7 @@ class MainActivity : Activity() {
                     audio.release(); recording.set(false)
                 }
                 runOnUiThread { if (!destroyed) { record.isEnabled = false; status.text = "Transcribiendo localmente..." } }
-                registry.get("tinyasr").transcribe(pcm.copyOf(total),lang,models)
+                registry.get("tinyasr").transcribe(pcm.copyOf(total),lang,models,punctuation)
             }
             runOnUiThread {
                 if (!destroyed) {

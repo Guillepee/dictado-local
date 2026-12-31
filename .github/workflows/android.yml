@@ -1,5 +1,7 @@
-name: Android debug build
+name: Android build
 on: [push, pull_request, workflow_dispatch]
+permissions:
+  contents: read
 jobs:
   build:
     runs-on: ubuntu-24.04
@@ -21,8 +23,61 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
-      - run: gradle :app:assembleDebug
+      - name: Test punctuation and assemble debug
+        run: gradle :app:testDebugUnitTest :app:assembleDebug
+      - name: Publish test results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: punctuation-test-results
+          path: app/build/test-results/testDebugUnitTest/*.xml
+          if-no-files-found: ignore
       - uses: actions/upload-artifact@v4
         with:
           name: dictado-local-debug
           path: app/build/outputs/apk/debug/*.apk
+      - name: Test signing helper with disposable key
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          tmp="$(mktemp -d)"
+          trap 'rm -rf "$tmp"' EXIT
+          export DICTADO_KEYSTORE_PASSWORD="$(openssl rand -hex 24)"
+          keytool -genkeypair -storetype PKCS12 -keystore "$tmp/test.p12" -alias dictado-local -keyalg RSA -keysize 2048 -validity 7 -dname "CN=CI signing test" -storepass:env DICTADO_KEYSTORE_PASSWORD -keypass:env DICTADO_KEYSTORE_PASSWORD
+          export DICTADO_KEYSTORE_BASE64="$(base64 -w0 "$tmp/test.p12")"
+          export DICTADO_CERT_SHA256="$(keytool -exportcert -keystore "$tmp/test.p12" -storetype PKCS12 -alias dictado-local -storepass:env DICTADO_KEYSTORE_PASSWORD | openssl dgst -sha256 -r | awk '{print $1}')"
+          scripts/sign-apk.sh app/build/outputs/apk/debug/app-debug.apk "$tmp/test-signed.apk"
+          if DICTADO_CERT_SHA256="$(printf '%064d' 0)" scripts/sign-apk.sh app/build/outputs/apk/debug/app-debug.apk "$tmp/wrong.apk"; then
+            echo "Fingerprint mismatch incorrectly accepted" >&2
+            exit 1
+          fi
+          test ! -f "$tmp/wrong.apk"
+      - name: Build unsigned distribution APK
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && vars.DICTADO_CERT_SHA256 != ''
+        run: gradle --no-daemon :app:assembleRelease
+      - name: Sign distribution APK on trusted main
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+        id: sign
+        env:
+          DICTADO_KEYSTORE_BASE64: ${{ secrets.DICTADO_KEYSTORE_BASE64 }}
+          DICTADO_KEYSTORE_PASSWORD: ${{ secrets.DICTADO_KEYSTORE_PASSWORD }}
+          DICTADO_CERT_SHA256: ${{ vars.DICTADO_CERT_SHA256 }}
+        run: |
+          if [[ -z "$DICTADO_KEYSTORE_BASE64" && -z "$DICTADO_KEYSTORE_PASSWORD" && -z "$DICTADO_CERT_SHA256" ]]; then
+            echo "::notice::Stable signer not configured; only a debug APK will be produced."
+            echo "signed=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          : "${DICTADO_KEYSTORE_BASE64:?Missing keystore secret}"
+          : "${DICTADO_KEYSTORE_PASSWORD:?Missing password secret}"
+          : "${DICTADO_CERT_SHA256:?Missing expected certificate fingerprint}"
+          scripts/sign-apk.sh app/build/outputs/apk/release/app-release-unsigned.apk app/build/outputs/apk/release/Dictado-Local-signed.apk
+          echo "signed=true" >> "$GITHUB_OUTPUT"
+      - name: Upload permanently signed APK
+        if: steps.sign.outputs.signed == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: dictado-local-signed
+          path: app/build/outputs/apk/release/Dictado-Local-signed.apk
+          if-no-files-found: error
