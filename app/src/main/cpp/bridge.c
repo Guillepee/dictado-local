@@ -58,3 +58,84 @@ cleanup:
     }
     return result;
 }
+
+
+/* Live sessions are confined to one Kotlin inference worker. The capture thread
+ * only queues PCM and never touches these pointers. */
+typedef struct {
+    tinyasr_models *models;
+    tinyasr_session *session;
+} live_session;
+
+static void live_free(live_session *s) {
+    if (!s) return;
+    if (s->session) tinyasr_session_free(s->session);
+    if (s->models) tinyasr_free(s->models);
+    free(s);
+}
+static void live_error(JNIEnv *env, const char *message) {
+    if (!(*env)->ExceptionCheck(env)) {
+        jclass k = (*env)->FindClass(env,"java/lang/IllegalStateException");
+        if (k) (*env)->ThrowNew(env,k,message);
+    }
+}
+static jbyteArray live_json(JNIEnv *env,const char *json) {
+    if (!json) { live_error(env,"TinyASR no devolvió eventos"); return NULL; }
+    size_t len=strlen(json);
+    if (len>INT32_MAX) { live_error(env,"Respuesta TinyASR demasiado grande"); return NULL; }
+    jbyteArray result=(*env)->NewByteArray(env,(jsize)len);
+    if(result) (*env)->SetByteArrayRegion(env,result,0,(jsize)len,(const jbyte *)json);
+    return result;
+}
+
+JNIEXPORT jlong JNICALL Java_com_localdictation_app_NativeTinyAsr_streamOpen(
+    JNIEnv *env,jobject self,jstring model,jstring vad,jstring lang) {
+    (void)self;
+    const char *mp=NULL,*vp=NULL,*lp=NULL;
+    char error[512]={0};
+    live_session *s=calloc(1,sizeof(*s));
+    if(!s) { live_error(env,"Memoria insuficiente"); return 0; }
+    mp=(*env)->GetStringUTFChars(env,model,NULL);
+    if(mp) vp=(*env)->GetStringUTFChars(env,vad,NULL);
+    if(vp) lp=(*env)->GetStringUTFChars(env,lang,NULL);
+    if(mp&&vp&&lp) {
+        s->models=tinyasr_load_file(mp,vp,error,sizeof error);
+        if(s->models) {
+            tinyasr_set_threads(s->models,2);
+            s->session=tinyasr_session_new(s->models,lp,NULL,4,0,error,sizeof error);
+        }
+    }
+    if(mp)(*env)->ReleaseStringUTFChars(env,model,mp);
+    if(vp)(*env)->ReleaseStringUTFChars(env,vad,vp);
+    if(lp)(*env)->ReleaseStringUTFChars(env,lang,lp);
+    if(!s->session) {
+        live_free(s);
+        live_error(env,error[0]?error:"No se pudo iniciar TinyASR en vivo");
+        return 0;
+    }
+    return (jlong)(intptr_t)s;
+}
+JNIEXPORT jbyteArray JNICALL Java_com_localdictation_app_NativeTinyAsr_streamPush(
+    JNIEnv *env,jobject self,jlong handle,jfloatArray samples) {
+    (void)self;
+    live_session *s=(live_session *)(intptr_t)handle;
+    if(!s||!s->session) { live_error(env,"Sesión no disponible"); return NULL; }
+    jsize n=(*env)->GetArrayLength(env,samples);
+    if(n<1||n>16000) { live_error(env,"Bloque de audio inválido"); return NULL; }
+    jfloat chunk[16000];
+    (*env)->GetFloatArrayRegion(env,samples,0,n,chunk);
+    if((*env)->ExceptionCheck(env)) return NULL;
+    return live_json(env,tinyasr_session_push(s->session,chunk,(size_t)n));
+}
+JNIEXPORT jbyteArray JNICALL Java_com_localdictation_app_NativeTinyAsr_streamFinish(
+    JNIEnv *env,jobject self,jlong handle) {
+    (void)self;
+    live_session *s=(live_session *)(intptr_t)handle;
+    if(!s||!s->session) { live_error(env,"Sesión no disponible"); return NULL; }
+    return live_json(env,tinyasr_session_finish(s->session));
+}
+JNIEXPORT void JNICALL Java_com_localdictation_app_NativeTinyAsr_streamClose(
+    JNIEnv *env,jobject self,jlong handle) {
+    (void)env; (void)self;
+    live_free((live_session *)(intptr_t)handle);
+}

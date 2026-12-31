@@ -2,7 +2,7 @@
 
 Proyecto personal de dictado offline, Android primero. No necesita servidor, cuenta ni suscripción. Nombre de trabajo provisional.
 
-## Estado: 0.7.0 (actualizaciones desde GitHub)
+## Estado: 0.8.0 (inferencia en streaming)
 
 - Captura PCM mono 16 kHz desde micrófono, máximo 60 segundos.
 - Selección explícita de idioma e importación/reemplazo de archivos TinyASR TZF y Silero VAD ONNX, incluidos GZIP.
@@ -10,11 +10,17 @@ Proyecto personal de dictado offline, Android primero. No necesita servidor, cue
 - Transcripción local de una grabación completa, texto editable y copia manual.
 - Sin almacenamiento de audio en disco. No hay backend. El permiso INTERNET se utiliza para descargar modelos desde Hugging Face y buscar/descargar actualizaciones públicas desde GitHub.
 
-Aún no es sustituto diario de Wispr Flow: faltan streaming, caché de modelos, catálogo de motores y pruebas de calidad. La versión 0.1.0 compiló y fue probada por el usuario en un Moto G56: reconocimiento rápido y funcional. El usuario también confirmó el funcionamiento de la descarga en la versión 0.2.0. La versión 0.3.0 fue probada con éxito por el usuario dictando en ChatGPT. El usuario confirmó que el botón arrastrable de 0.4.0 funciona en WhatsApp; 0.4.1 centra geométricamente el cuadrado de detener. La versión 0.5.0 incorpora una opción de puntuación natural para español: al unir fragmentos de TinyASR, omite un punto final intermedio si la pausa estimada es de hasta 0,75 segundos, preservando signos de interrogación, exclamación, puntos suspensivos, abreviaturas y el punto final del dictado. Si se desactiva la opción se conserva el resultado original. No añade otro modelo ni servidor. Es una heurística; hay que ajustar el umbral con dictados reales.
+Aún no es sustituto diario de Wispr Flow: faltan caché de modelos, catálogo de motores y pruebas de calidad. La versión 0.1.0 compiló y fue probada por el usuario en un Moto G56: reconocimiento rápido y funcional. El usuario también confirmó el funcionamiento de la descarga en la versión 0.2.0. La versión 0.3.0 fue probada con éxito por el usuario dictando en ChatGPT. El usuario confirmó que el botón arrastrable de 0.4.0 funciona en WhatsApp; 0.4.1 centra geométricamente el cuadrado de detener. La versión 0.5.0 incorpora una opción de puntuación natural para español: al unir fragmentos de TinyASR, omite un punto final intermedio si la pausa estimada es de hasta 0,75 segundos, preservando signos de interrogación, exclamación, puntos suspensivos, abreviaturas y el punto final del dictado. Si se desactiva la opción se conserva el resultado original. No añade otro modelo ni servidor. Es una heurística; hay que ajustar el umbral con dictados reales.
 
 ## Diccionario personalizado
 
 Activá **Usar diccionario personalizado** y tocá **Editar diccionario** para crear una regla: texto reconocido (por ejemplo, `git lab`) → reemplazo (`GitLab`). Las reglas pueden editarse, desactivarse o eliminarse. No vienen precargadas. Se aplican tanto al dictado dentro de la app como al flotante, después de la puntuación y antes de mostrar o insertar el texto. No distinguen mayúsculas, respetan límites de palabras, priorizan frases más largas y no encadenan reemplazos. La grafía de salida es exactamente la configurada; no se corrigen variantes no previstas. Los cambios se aplican al próximo dictado. Se guardan únicamente las reglas en preferencias privadas; no hay historial, audio persistido ni servidor.
+
+## Dictado en streaming
+
+La opción **Inferencia en streaming** (activada por defecto) usa la API de sesiones en vivo de TinyASR, con bloques de 320 ms de PCM a 16 kHz. El hilo de captura no espera al de inferencia: una cola acotada almacena como máximo los 60 s permitidos, sin persistir audio. La sesión se abre y se libera en un único hilo. TinyASR proporciona texto parcial provisional y palabras confirmadas con el beam final de 4. Al detener el dictado, se consume el resto de la cola y se finaliza la sesión; no se vuelve a ejecutar el reconocimiento sobre todo el audio.
+
+**Mostrar texto provisional mientras hablo** permite ver una vista previa corregible, tanto dentro de la app como en un globo flotante compacto no interactivo. Solo el resultado final se inserta en el editor externo (nunca se reescribe texto que ya estaba en él). Mantener desactivada la vista previa conserva la ventaja del procesamiento concurrente. Desactivar el streaming recupera el modo anterior por grabación completa. La puntuación natural y el diccionario se aplican también en streaming. Al cancelar o cambiar de campo no se inserta texto y se libera la sesión. No hay historial ni envío de audio. La pantalla principal muestra el tiempo aproximado desde terminar la captura hasta obtener el texto, para comparar ambos modos; la medida excluye la inserción en la aplicación destino. La mejora real de latencia y calidad requiere pruebas de dispositivo.
 
 ## Actualizar desde la aplicación
 

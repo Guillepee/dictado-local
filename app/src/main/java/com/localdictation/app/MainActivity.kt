@@ -12,9 +12,6 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Intent
 import android.content.pm.PackageManager
-import android.media.AudioFormat
-import android.media.AudioRecord
-import android.media.MediaRecorder
 import android.os.Bundle
 import android.widget.*
 import java.io.File
@@ -31,6 +28,7 @@ class MainActivity : Activity() {
     private lateinit var status: TextView
     private lateinit var record: Button
     private lateinit var result: EditText
+    private lateinit var livePreview: TextView
     private lateinit var language: EditText
     private lateinit var models: ModelFiles
     private lateinit var modelButton: Button
@@ -77,6 +75,21 @@ class MainActivity : Activity() {
                     (if (checked) PunctuationMode.NATURAL else PunctuationMode.ORIGINAL).name).apply()
             }
         })
+        val previewToggle = CheckBox(this).apply {
+            text = "Mostrar texto provisional mientras hablo"
+            isChecked = prefs.getBoolean(StreamingSettings.PREVIEW, true)
+            isEnabled = prefs.getBoolean(StreamingSettings.ENABLED, true)
+            setOnCheckedChangeListener { _, checked -> prefs.edit().putBoolean(StreamingSettings.PREVIEW, checked).apply() }
+        }
+        layout.addView(CheckBox(this).apply {
+            text = "Inferencia en streaming"
+            isChecked = prefs.getBoolean(StreamingSettings.ENABLED, true)
+            setOnCheckedChangeListener { _, checked ->
+                prefs.edit().putBoolean(StreamingSettings.ENABLED, checked).apply()
+                previewToggle.isEnabled = checked
+            }
+        })
+        layout.addView(previewToggle)
         val dictionary = DictionaryPreferences(prefs)
         layout.addView(CheckBox(this).apply {
             text = "Usar diccionario personalizado"
@@ -87,6 +100,8 @@ class MainActivity : Activity() {
         record = button("Grabar") { if (recording.get()) { recording.set(false); record.isEnabled = false } else start() }
         layout.addView(record)
         status = label(""); layout.addView(status)
+        livePreview = label("").apply { visibility = android.view.View.GONE; maxLines = 5; ellipsize = android.text.TextUtils.TruncateAt.END }
+        layout.addView(livePreview)
         result = EditText(this).apply { hint = "El texto aparecerá aquí"; minLines = 4; gravity = android.view.Gravity.TOP }
         layout.addView(result)
         layout.addView(button("Copiar texto") {
@@ -205,36 +220,31 @@ class MainActivity : Activity() {
         prefs.edit().putString("language",lang).apply()
         val punctuation = PunctuationMode.fromPreference(prefs.getString(PunctuationMode.PREF_KEY, null))
         val dictionary = DictionaryPreferences(prefs).snapshot()
+        val streaming = prefs.getBoolean(StreamingSettings.ENABLED, true)
+        val preview = streaming && prefs.getBoolean(StreamingSettings.PREVIEW, true)
+        livePreview.text = ""; livePreview.visibility = android.view.View.GONE
         busy = true; recording.set(true); settingsState(); record.isEnabled = true
         record.text = "Terminar"; status.text = "Escuchando... (máximo 60 s)"
         executor.execute {
             val outcome = runCatching {
-                val min = AudioRecord.getMinBufferSize(16000,AudioFormat.CHANNEL_IN_MONO,AudioFormat.ENCODING_PCM_16BIT)
-                check(min > 0) { "Audio no compatible" }
-                val audio = AudioRecord(MediaRecorder.AudioSource.VOICE_RECOGNITION,16000,AudioFormat.CHANNEL_IN_MONO,
-                    AudioFormat.ENCODING_PCM_16BIT,maxOf(min,4096))
-                val pcm = FloatArray(16000 * 60)
-                var total = 0
-                try {
-                    check(audio.state == AudioRecord.STATE_INITIALIZED) { "Micrófono no disponible" }
-                    audio.startRecording()
-                    val buf = ShortArray(1024)
-                    while (recording.get() && total < pcm.size) {
-                        val n = audio.read(buf,0,minOf(buf.size,pcm.size-total))
-                        check(n >= 0) { "Error de grabación: $n" }
-                        for (i in 0 until n) pcm[total++] = buf[i] / 32768f
-                    }
-                } finally {
-                    if (audio.recordingState == AudioRecord.RECORDSTATE_RECORDING) audio.stop()
-                    audio.release(); recording.set(false)
-                }
-                runOnUiThread { if (!destroyed) { record.isEnabled = false; status.text = "Transcribiendo localmente..." } }
-                dictionary.apply(registry.get("tinyasr").transcribe(pcm.copyOf(total),lang,models,punctuation))
+                runDictation(registry.get("tinyasr"), lang, models, punctuation, dictionary, streaming,
+                    { recording.get() }, { destroyed },
+                    {
+                        recording.set(false)
+                        runOnUiThread { if (!destroyed) { record.isEnabled = false; status.text = "Finalizando dictado..." } }
+                    },
+                    { text -> if (preview) runOnUiThread {
+                        if (!destroyed && busy) {
+                            livePreview.text = "Vista previa: " + text.takeLast(280)
+                            livePreview.visibility = if (text.isBlank()) android.view.View.GONE else android.view.View.VISIBLE
+                        }
+                    } })
             }
             runOnUiThread {
                 if (!destroyed) {
                     recording.set(false); busy = false; record.text = "Grabar"; settingsState()
-                    outcome.onSuccess { result.setText(it); status.text = if (it.isBlank()) "No se detectó voz." else "Transcripción terminada." }
+                    livePreview.text = ""; livePreview.visibility = android.view.View.GONE
+                    outcome.onSuccess { result.setText(it.text); status.text = if (it.text.isBlank()) "No se detectó voz." else "Transcripción terminada · cierre " + it.finalizationMs + " ms" }
                         .onFailure { status.text = "Error: ${it.message ?: it.javaClass.simpleName}" }
                 }
             }

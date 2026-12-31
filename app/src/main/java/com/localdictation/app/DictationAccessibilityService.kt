@@ -10,9 +10,6 @@ import android.graphics.PixelFormat
 import android.graphics.Rect
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.InsetDrawable
-import android.media.AudioFormat
-import android.media.AudioRecord
-import android.media.MediaRecorder
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
@@ -30,6 +27,8 @@ import android.view.inputmethod.EditorInfo
 import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.Toast
+import android.widget.TextView
+import android.text.TextUtils
 import java.io.File
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
@@ -48,6 +47,8 @@ class DictationAccessibilityService : AccessibilityService() {
     private var primary: Button? = null
     private var cancel: Button? = null
     private var params: WindowManager.LayoutParams? = null
+    private var previewView: TextView? = null
+    private var previewParams: WindowManager.LayoutParams? = null
     private val positionPrefs by lazy { getSharedPreferences("floating_position", MODE_PRIVATE) }
     private var positionX: Float? = null
     private var positionY: Float? = null
@@ -195,6 +196,7 @@ class DictationAccessibilityService : AccessibilityService() {
             p.x = newX; p.y = newY
             overlay?.let { runCatching { wm.updateViewLayout(it, p) } }
         }
+        positionPreview(area)
     }
 
     private fun useDraggedPosition(anchorX: Int, anchorY: Int) {
@@ -354,7 +356,63 @@ class DictationAccessibilityService : AccessibilityService() {
         }
     }
 
+    // Separate, non-touchable window: the preview cannot steal focus or taps.
+    private fun showPreview(text: String) {
+        if (text.isBlank() || overlay == null || phase == Phase.IDLE) { hidePreview(); return }
+        val area = screenArea()
+        val value = if (text.length > 150) "… " + text.takeLast(150) else text
+        if (previewView == null) {
+            val view = TextView(this).apply {
+                setTextColor(Color.WHITE)
+                textSize = 13f
+                maxLines = 3
+                ellipsize = TextUtils.TruncateAt.END
+                setPadding(dp(10), dp(6), dp(10), dp(6))
+                background = GradientDrawable().apply { setColor(Color.rgb(35, 48, 44)); cornerRadius = dp(12).toFloat() }
+                importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+                this.text = value
+            }
+            val p = WindowManager.LayoutParams(
+                minOf(dp(228), area.width()), WindowManager.LayoutParams.WRAP_CONTENT,
+                WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
+                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
+                    WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+                PixelFormat.TRANSLUCENT
+            ).apply { gravity = Gravity.TOP or Gravity.LEFT }
+            previewView = view; previewParams = p
+            positionPreview(area, false)
+            try { wm.addView(view, p) } catch (_: RuntimeException) { previewView = null; previewParams = null }
+        } else {
+            previewView?.let { if (it.text.toString() != value) it.text = value }
+            positionPreview(area)
+        }
+    }
+
+    private fun positionPreview(area: Rect, attached: Boolean = true) {
+        val view = previewView ?: return
+        val p = previewParams ?: return
+        val anchor = params ?: return
+        val width = minOf(dp(228), area.width()).coerceAtLeast(1)
+        view.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY),
+            View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
+        val h = view.measuredHeight
+        val x = (anchor.x + cancelWidth() + dp(48) - width).coerceIn(area.left, (area.right - width).coerceAtLeast(area.left))
+        val above = anchor.y - h - dp(6)
+        val y = (if (above >= area.top) above else anchor.y + dp(54))
+            .coerceIn(area.top, (area.bottom - h).coerceAtLeast(area.top))
+        if (p.x != x || p.y != y || p.width != width) {
+            p.x = x; p.y = y; p.width = width
+            if (attached) runCatching { wm.updateViewLayout(view, p) }
+        }
+    }
+
+    private fun hidePreview() {
+        previewView?.let { runCatching { wm.removeViewImmediate(it) } }
+        previewView = null; previewParams = null
+    }
+
     private fun hideOverlay() {
+        hidePreview()
         if (dragging) savePosition()
         dragging = false
         overlay?.let { runCatching { wm.removeViewImmediate(it) } }
@@ -362,6 +420,7 @@ class DictationAccessibilityService : AccessibilityService() {
     }
 
     private fun cancelSession() {
+        hidePreview()
         session?.cancelled?.set(true)
         recording.set(false)
         renderPhase()
@@ -386,6 +445,8 @@ class DictationAccessibilityService : AccessibilityService() {
         val lang = prefs.getString("language", "es") ?: "es"
         val punctuation = PunctuationMode.fromPreference(prefs.getString(PunctuationMode.PREF_KEY, null))
         val dictionary = DictionaryPreferences(prefs).snapshot()
+        val streaming = prefs.getBoolean(StreamingSettings.ENABLED, true)
+        val preview = streaming && prefs.getBoolean(StreamingSettings.PREVIEW, true)
         val current = Session(generation, editor.packageName)
         session = current
         recording.set(true)
@@ -393,13 +454,21 @@ class DictationAccessibilityService : AccessibilityService() {
         renderPhase()
         executor.execute {
             val outcome = runCatching {
-                val pcm = capture(current)
-                check(!current.cancelled.get()) { "Dictado cancelado" }
-                main.post { if (session === current) { phase = Phase.PROCESSING; renderPhase() } }
-                dictionary.apply(registry.get("tinyasr").transcribe(pcm, lang, files, punctuation))
+                runDictation(registry.get("tinyasr"), lang, files, punctuation, dictionary, streaming,
+                    { recording.get() }, { current.cancelled.get() },
+                    {
+                        recording.set(false)
+                        main.post { if (session === current && !current.cancelled.get()) { phase = Phase.PROCESSING; renderPhase() } }
+                    },
+                    { text -> if (preview) main.post {
+                        if (connected && session === current && !current.cancelled.get() &&
+                            current.generation == generation && eligibleEditor()?.packageName == current.packageName &&
+                            keyboardBounds() != null) showPreview(text)
+                    } }).text
             }
             main.post {
                 if (session !== current) return@post
+                hidePreview()
                 session = null; phase = Phase.IDLE; recording.set(false)
                 if (connected && !current.cancelled.get()) {
                     outcome.onSuccess { transcript ->
@@ -416,33 +485,6 @@ class DictationAccessibilityService : AccessibilityService() {
                 scheduleRefresh()
             }
         }
-    }
-
-    private fun capture(current: Session): FloatArray {
-        val min = AudioRecord.getMinBufferSize(16000, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT)
-        check(min > 0) { "Micrófono no compatible" }
-        val audio = AudioRecord(MediaRecorder.AudioSource.VOICE_RECOGNITION, 16000, AudioFormat.CHANNEL_IN_MONO,
-            AudioFormat.ENCODING_PCM_16BIT, maxOf(min, 4096))
-        val pcm = FloatArray(16000 * 60)
-        var total = 0
-        try {
-            check(audio.state == AudioRecord.STATE_INITIALIZED) { "Micrófono no disponible" }
-            if (!recording.get() || current.cancelled.get()) return FloatArray(0)
-            audio.startRecording()
-            check(audio.recordingState == AudioRecord.RECORDSTATE_RECORDING) { "Android no permitió grabar" }
-            val buffer = ShortArray(1024)
-            while (recording.get() && !current.cancelled.get() && total < pcm.size) {
-                val n = audio.read(buffer, 0, minOf(buffer.size, pcm.size - total))
-                check(n >= 0) { "Error del micrófono: $n" }
-                if (audio.activeRecordingConfiguration?.isClientSilenced == true) throw IllegalStateException("Android silenció el micrófono")
-                for (i in 0 until n) pcm[total++] = buffer[i] / 32768f
-            }
-        } finally {
-            recording.set(false)
-            if (audio.recordingState == AudioRecord.RECORDSTATE_RECORDING) audio.stop()
-            audio.release()
-        }
-        return pcm.copyOf(total)
     }
 
     private fun toast(text: String) { Toast.makeText(this, text, Toast.LENGTH_SHORT).show() }
