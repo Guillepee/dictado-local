@@ -10,8 +10,8 @@ android {
         applicationId = "com.localdictation.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 17
-        versionName = "0.12.0"
+        versionCode = 18
+        versionName = "0.12.1"
         ndk { abiFilters += "arm64-v8a" }
         externalNativeBuild { cmake { arguments += "-DANDROID_STL=c++_static" } }
     }

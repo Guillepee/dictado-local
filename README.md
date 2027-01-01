@@ -2,7 +2,9 @@
 
 Proyecto personal de dictado offline, Android primero. No necesita servidor, cuenta ni suscripción. Anteriormente Dictado Local.
 
-## Estado: 0.12.0 (catálogo de modelos)
+## Estado: 0.12.1 (acciones principales más claras)
+
+- Botones independientes para activar/configurar el dictado flotante y abrir Ajustes, con borde azul, iconos y respuesta visual al toque. El flotante activo muestra un icono de confirmación y un fondo azul suave.
 
 - Ajustes en una pantalla independiente, secciones plegables (solo una abierta a la vez), navegación de regreso al dictado y acceso directo a actualizaciones.
 

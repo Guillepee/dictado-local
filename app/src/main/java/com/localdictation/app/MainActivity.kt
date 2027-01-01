@@ -238,22 +238,38 @@ class MainActivity : Activity() {
         }
         centered(recordLabel, -1, -2, 12, 20)
         renderRecord(false)
-        fun quickAction(button: Button) {
+        fun quickAction(button: Button, icon: Int) {
+            fun outline(fill: Int, stroke: Int) = rounded(fill, 14).apply {
+                setStroke(dp(2), stroke)
+            }
+            val colors = android.content.res.ColorStateList(
+                arrayOf(intArrayOf(-android.R.attr.state_enabled), intArrayOf()),
+                intArrayOf(0xFF667180.toInt(), blue))
+            button.backgroundTintList = null
             button.background = android.graphics.drawable.RippleDrawable(
                 android.content.res.ColorStateList.valueOf(0x221746D1),
-                null, rounded(Color.WHITE, 16))
-            button.setTextColor(android.content.res.ColorStateList(
-                arrayOf(intArrayOf(-android.R.attr.state_enabled), intArrayOf()),
-                intArrayOf(0xFF667180.toInt(), ink)))
+                StateListDrawable().apply {
+                    addState(intArrayOf(-android.R.attr.state_enabled), outline(surface, 0xFFCBD2DC.toInt()))
+                    addState(intArrayOf(android.R.attr.state_activated), outline(0xFFEAF0FF.toInt(), blue))
+                    addState(intArrayOf(), outline(Color.WHITE, blue))
+                }, rounded(Color.WHITE, 14))
+            button.setTextColor(colors)
+            button.compoundDrawableTintList = colors
+            button.setCompoundDrawablesRelativeWithIntrinsicBounds(0, icon, 0, 0)
+            button.compoundDrawablePadding = dp(4)
+            button.gravity = Gravity.CENTER
+            button.textSize = 14f
+            button.setPadding(dp(8), dp(9), dp(8), dp(9))
+            button.minHeight = dp(68); button.minimumHeight = dp(68)
             button.elevation = 0f; button.stateListAnimator = null
         }
         val quick = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
-            background = rounded(surface, 16)
+            gravity = Gravity.CENTER_VERTICAL
         }
-        floatingButton = button("Dictado flotante") { configureFloating() }
-        quickAction(floatingButton)
-        quick.addView(floatingButton, LinearLayout.LayoutParams(0, -2, 1f))
+        floatingButton = button("Activar flotante") { configureFloating() }
+        quickAction(floatingButton, R.drawable.voice_floating_window)
+        quick.addView(floatingButton, LinearLayout.LayoutParams(0, -1, 1f).apply { marginEnd = dp(6) })
         val homeScroll = ScrollView(this).apply {
             addView(layout); isFillViewport = true
         }
@@ -291,9 +307,9 @@ class MainActivity : Activity() {
             }
         }
         settingsButton = button("Ajustes") { showSettings() }
-        quickAction(settingsButton)
-        quick.addView(settingsButton, LinearLayout.LayoutParams(0, -2, 1f))
-        layout.addView(quick)
+        quickAction(settingsButton, R.drawable.voice_settings_gear)
+        quick.addView(settingsButton, LinearLayout.LayoutParams(0, -1, 1f).apply { marginStart = dp(6) })
+        layout.addView(quick, LinearLayout.LayoutParams(-1, -2))
         livePreview = label("").apply {
             visibility = View.GONE; maxLines = 5; ellipsize = android.text.TextUtils.TruncateAt.END
             setTextColor(blue); setPadding(0, dp(16), 0, dp(8))
@@ -597,7 +613,10 @@ class MainActivity : Activity() {
             ComponentName(service.packageName, service.name) == component
         }
         floatingButton.isEnabled = !busy && Build.VERSION.SDK_INT >= 33
-        floatingButton.text = if (enabled) "Flotante activo" else "Dictado flotante"
+        floatingButton.isActivated = enabled
+        floatingButton.text = if (enabled) "Flotante activo" else "Activar flotante"
+        floatingButton.setCompoundDrawablesRelativeWithIntrinsicBounds(
+            0, if (enabled) R.drawable.voice_floating_active else R.drawable.voice_floating_window, 0, 0)
     }
 
     private fun configureFloating() {
