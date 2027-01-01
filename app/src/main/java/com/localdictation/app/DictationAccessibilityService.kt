@@ -313,6 +313,7 @@ class DictationAccessibilityService : AccessibilityService() {
     private fun renderPhase() {
         val active = session?.cancelled?.get() == false
         primary?.apply {
+            keepScreenOn = phase == Phase.RECORDING && active
             val label = when (phase) {
                 Phase.IDLE -> ""
                 Phase.RECORDING -> if (active) "" else "…"
@@ -442,7 +443,9 @@ class DictationAccessibilityService : AccessibilityService() {
         val prefs = getSharedPreferences("dictation", MODE_PRIVATE)
         val punctuation = PunctuationMode.fromPreference(prefs.getString(PunctuationMode.PREF_KEY, null))
         val dictionary = DictionaryPreferences(prefs).snapshot()
-        val streaming = prefs.getBoolean(StreamingSettings.ENABLED, true)
+        val engine = registry.get(selected.profile.engineId)
+        val streaming = prefs.getBoolean(StreamingSettings.ENABLED, true) && engine is StreamingSpeechEngine
+        val voiceCommands = prefs.getBoolean(VoiceCommands.PREF_KEY, false)
         val preview = streaming && prefs.getBoolean(StreamingSettings.PREVIEW, true)
         val current = Session(generation, editor.packageName)
         session = current
@@ -452,7 +455,7 @@ class DictationAccessibilityService : AccessibilityService() {
         executor.execute {
             val outcome = runCatching {
                 lease.use {
-                runDictation(registry.get(selected.profile.engineId), selected.language, selected.files, punctuation, dictionary, streaming,
+                runDictation(engine, selected.language, selected.files, punctuation, dictionary, streaming, voiceCommands,
                     { recording.get() }, { current.cancelled.get() },
                     {
                         recording.set(false)
@@ -473,7 +476,7 @@ class DictationAccessibilityService : AccessibilityService() {
                     outcome.onSuccess { transcript ->
                         val target = eligibleEditor()
                         val stillValid = current.generation == generation && target?.packageName == current.packageName && keyboardBounds() != null
-                        if (stillValid && transcript.isNotBlank()) {
+                        if (stillValid && transcript.isNotEmpty()) {
                             val connection = inputMethod?.currentInputConnection
                             if (connection != null) runCatching {
                                 connection.commitText(transcript, 1, null)

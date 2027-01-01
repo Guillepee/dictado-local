@@ -14,7 +14,8 @@ internal object AudioCapture {
         check(min > 0) { "Audio no compatible" }
         val audio = AudioRecord(MediaRecorder.AudioSource.VOICE_RECOGNITION, 16000, AudioFormat.CHANNEL_IN_MONO,
             AudioFormat.ENCODING_PCM_16BIT, maxOf(min, 4096))
-        val pcm = if (onBlock == null) FloatArray(StreamingSettings.MAX_AUDIO_SAMPLES) else null
+        val maxSamples = StreamingSettings.maxSamples(onBlock != null)
+        val pcm = if (onBlock == null) FloatArray(maxSamples) else null
         val blocks = onBlock?.let { PcmBlocks(it) }
         var total = 0
         try {
@@ -24,8 +25,8 @@ internal object AudioCapture {
             check(audio.recordingState == AudioRecord.RECORDSTATE_RECORDING) { "Android no permitió grabar" }
             val shorts = ShortArray(1024)
             val floats = FloatArray(shorts.size)
-            while (recording() && !cancelled() && total < StreamingSettings.MAX_AUDIO_SAMPLES) {
-                val n = audio.read(shorts, 0, minOf(shorts.size, StreamingSettings.MAX_AUDIO_SAMPLES - total))
+            while (recording() && !cancelled() && total < maxSamples) {
+                val n = audio.read(shorts, 0, minOf(shorts.size, maxSamples - total))
                 check(n >= 0) { "Error del micrófono: $n" }
                 if (Build.VERSION.SDK_INT >= 29 && audio.activeRecordingConfiguration?.isClientSilenced == true)
                     error("Android silenció el micrófono")
@@ -50,14 +51,15 @@ internal data class DictationResult(val text: String, val finalizationMs: Long, 
 /** Both entry points share the same engine, cancellation and post-processing. */
 internal fun runDictation(
     engine: SpeechEngine, language: String, models: ModelFiles, punctuation: PunctuationMode,
-    dictionary: ReplacementDictionary, streaming: Boolean,
+    dictionary: ReplacementDictionary, streaming: Boolean, voiceCommands: Boolean,
     recording: () -> Boolean, cancelled: () -> Boolean,
     onCaptured: () -> Unit, onPreview: (String) -> Unit
 ): DictationResult {
+    fun format(text: String) = dictionary.apply(VoiceCommands.apply(text, language, voiceCommands))
     val liveEngine = engine as? StreamingSpeechEngine
     val worker = if (streaming && liveEngine != null) StreamingWorker(
         { liveEngine.openStreaming(language, models, punctuation) }, cancelled,
-        { onPreview(dictionary.apply(it)) }
+        { onPreview(format(it)) }
     ) else null
     try {
         val pcm = AudioCapture.capture(recording, cancelled, worker?.let { w -> { block: FloatArray -> w.submit(block) } })
@@ -66,7 +68,7 @@ internal fun runDictation(
         check(!cancelled()) { "Dictado cancelado" }
         val result = if (worker != null) worker.finish() else engine.transcribe(requireNotNull(pcm), language, models, punctuation)
         check(!cancelled()) { "Dictado cancelado" }
-        return DictationResult(dictionary.apply(result), android.os.SystemClock.elapsedRealtime() - start,
+        return DictationResult(format(result), android.os.SystemClock.elapsedRealtime() - start,
             (engine as? CacheAwareEngine)?.lastModelReused)
     } finally { worker?.close() }
 }

@@ -2,7 +2,10 @@
 
 Proyecto personal de dictado offline, Android primero. No necesita servidor, cuenta ni suscripción. Anteriormente Dictado Local.
 
-## Estado: 0.12.2 (iconos vectoriales de Lucide)
+## Estado: 0.13.0 (dictados largos y comandos de voz)
+
+- Dictados de hasta 5 minutos con streaming; el modo clásico mantiene 60 segundos. El límite de cola de audio no aumenta con la duración.
+- Comandos de voz opcionales en español, en Ajustes → Dictado. Consulta la lista desde la app. Funcionan también en el flotante y no ejecutan acciones del sistema.
 
 - Botones independientes para activar/configurar el dictado flotante y abrir Ajustes, con borde azul, iconos y respuesta visual al toque. El flotante activo se distingue por su texto y fondo azul suave. Los iconos panel-top y settings utilizan los trazados originales de [Lucide 0.456.0](https://github.com/lucide-icons/lucide/tree/0.456.0/icons), adaptados a Android VectorDrawable (licencia ISC incluida en `app/src/main/res/raw/lucide_license.txt`).
 
@@ -10,7 +13,7 @@ Proyecto personal de dictado offline, Android primero. No necesita servidor, cue
 
 - Nueva identidad azul Francia (#1746D1), icono de ondas en V, botón flotante y pantalla principal rediseñada. Los ajustes y modelos siguen disponibles. No cambia el identificador del paquete, firma ni archivos del actualizador.
 
-- Captura PCM mono 16 kHz desde micrófono, máximo 60 segundos.
+- Captura PCM mono 16 kHz desde micrófono, máximo 5 minutos con streaming (60 segundos en modo clásico).
 - Selección explícita de idioma e importación/reemplazo de archivos TinyASR TZF y Silero VAD ONNX, incluidos GZIP.
 - Interfaz SpeechEngine + registro; primer adaptador TinyASR mediante JNI y API C real.
 - Transcripción local de una grabación completa, texto editable y copia manual.
@@ -32,9 +35,13 @@ Activá **Usar diccionario personalizado** y tocá **Editar diccionario** para c
 
 Por defecto se conserva el modelo TinyASR y Silero VAD cargados durante 2 minutos **desde el final de cada sesión**. En **Caché del modelo** se puede elegir desactivada, 30 segundos, 2, 5 o 10 minutos. **Liberar modelo de RAM** solicita la liberación inmediata si está inactivo, o al terminar/cancelar la sesión si está en uso. La caché se comparte entre la app y el servicio de dictado flotante (mismo proceso); conserva una sola pareja de modelos y usa una cesión exclusiva durante cada reconocimiento, tanto streaming como tradicional. Al cambiar archivos se invalida el modelo cargado; la memoria se libera también ante avisos de presión de Android, y si el proceso termina. No se carga por adelantado ni se realizan inferencias o consultas de red durante la inactividad. Un modelo en RAM aún consume memoria y la mejora de tiempo real depende del teléfono. No incluye audio, textos, historial ni información personal. La pantalla de resultados dentro de la app indica si reutilizó el modelo o lo cargó de nuevo.
 
+## Comandos de voz
+
+Activar **Comandos de voz (español)** en Ajustes → Dictado. Está desactivado por defecto. Decir «nueva línea» o «nuevo párrafo» inserta saltos de línea. Para signos, decir «comando coma», «comando punto», «comando punto y coma», «comando dos puntos», «comando puntos suspensivos», «comando abrir interrogación», «comando cerrar interrogación», «comando abrir exclamación» o «comando cerrar exclamación». Se procesan localmente sobre la transcripción, antes del diccionario, tanto en la vista provisional como en el resultado definitivo. No ejecutan acciones del sistema ni envían mensajes. Las palabras de puntuación sin prefijo se mantienen literales. Si se quiere dictar literalmente las frases de formato, se debe desactivar la opción. La exactitud depende del texto reconocido por TinyASR.
+
 ## Dictado en streaming
 
-La opción **Inferencia en streaming** (activada por defecto) usa la API de sesiones en vivo de TinyASR, con bloques de 320 ms de PCM a 16 kHz. El hilo de captura no espera al de inferencia: una cola acotada almacena como máximo los 60 s permitidos, sin persistir audio. La sesión se abre y se libera en un único hilo. TinyASR proporciona texto parcial provisional y palabras confirmadas con el beam final de 4. Al detener el dictado, se consume el resto de la cola y se finaliza la sesión; no se vuelve a ejecutar el reconocimiento sobre todo el audio.
+La opción **Inferencia en streaming** (activada por defecto) usa la API de sesiones en vivo de TinyASR, con bloques de 320 ms de PCM a 16 kHz. El hilo de captura no espera al de inferencia: una cola acotada almacena aproximadamente 60 s de audio pendiente como máximo, independientemente de los 5 minutos permitidos, sin persistir audio. La sesión se abre y se libera en un único hilo. TinyASR proporciona texto parcial provisional y palabras confirmadas con el beam final de 4. Al detener el dictado, se consume el resto de la cola y se finaliza la sesión; no se vuelve a ejecutar el reconocimiento sobre todo el audio.
 
 **Mostrar texto provisional mientras hablo** permite ver una vista previa corregible, tanto dentro de la app como en un globo flotante compacto no interactivo. Solo el resultado final se inserta en el editor externo (nunca se reescribe texto que ya estaba en él). Mantener desactivada la vista previa conserva la ventaja del procesamiento concurrente. Desactivar el streaming recupera el modo anterior por grabación completa. La puntuación natural y el diccionario se aplican también en streaming. Al cancelar o cambiar de campo no se inserta texto y se libera la sesión. No hay historial ni envío de audio. La pantalla principal muestra el tiempo aproximado desde terminar la captura hasta obtener el texto, para comparar ambos modos; la medida excluye la inserción en la aplicación destino. La mejora real de latencia y calidad requiere pruebas de dispositivo.
 

@@ -15,11 +15,12 @@
 5. Diccionario: reglas locales optativas tras la puntuación (implementado en 0.6.0); bias del motor queda para una evaluación futura. No incorporar historial.
 6. Actualizaciones públicas de GitHub con verificación de SHA-256, versión y firma, instalación confirmada por Android (0.7.0).
 7. Escritorio y sincronización opcional, sin inferencia remota.
-8. Revisión pendiente de las alertas de Google Play Protect: [plan de diagnóstico y apelación](play-protect.md).
+8. Dictados largos (0.13.0): 300 s en streaming, cola acotada independientemente de la duración; comandos de formato optativos en español, aplicados antes del diccionario. Validar con dictados reales y apps externas.
+9. Revisión pendiente de las alertas de Google Play Protect: [plan de diagnóstico y apelación](play-protect.md).
 
 ## Criterios de aceptación
 
 - Modo avión: transcripción en español sin red ni audio persistido.
-- 20 dictados reales de 5–60 s, términos técnicos incluidos. Medir WER y p50/p95 desde detener a texto final; objetivo p95 < 1 s con streaming, sujeto a benchmark.
+- 20 dictados reales de 5–300 s (streaming; hasta 60 s en modo clásico), términos técnicos incluidos. Medir WER y p50/p95 desde detener a texto final; objetivo p95 < 1 s con streaming, sujeto a benchmark.
 - Inserción en aplicación destino sin pérdida de texto ni cambios en campos sensibles.
 - Cambiar entre dos paquetes compatibles sin reinstalar; si son motores incompatibles, nuevo adaptador independiente.

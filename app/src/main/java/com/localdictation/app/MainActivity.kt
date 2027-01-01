@@ -369,6 +369,16 @@ class MainActivity : Activity() {
         }
         dictationCard.addView(toggle("Inferencia en streaming", "Procesa el audio mientras hablás.", streamingToggle))
         dictationCard.addView(toggle("Vista previa", "Muestra el texto provisional durante el dictado.", previewToggle))
+        val commandsToggle = Switch(this).apply {
+            isChecked = prefs.getBoolean(VoiceCommands.PREF_KEY, false)
+            setOnCheckedChangeListener { _, checked -> prefs.edit().putBoolean(VoiceCommands.PREF_KEY, checked).apply() }
+        }
+        dictationCard.addView(toggle("Comandos de voz (español)", "Decí nueva línea, nuevo párrafo o comando coma/punto.", commandsToggle))
+        action(dictationCard, button("Ver comandos de voz") {
+            AlertDialog.Builder(this).setTitle("Comandos de voz")
+                .setMessage(VoiceCommands.HELP).setPositiveButton("Cerrar", null).show()
+        })
+        dictationCard.addView(detail("Duración máxima: 5 minutos en streaming; 60 segundos en modo clásico."))
         val dictionary = DictionaryPreferences(prefs)
         val dictionaryCard = card("dictionary", "Diccionario", "Palabras y reemplazos personalizados", R.drawable.voice_settings_book)
         val dictionaryToggle = Switch(this).apply {
@@ -743,19 +753,21 @@ class MainActivity : Activity() {
         val selected = lease.selection
         val punctuation = PunctuationMode.fromPreference(prefs.getString(PunctuationMode.PREF_KEY, null))
         val dictionary = DictionaryPreferences(prefs).snapshot()
-        val streaming = prefs.getBoolean(StreamingSettings.ENABLED, true)
+        val engine = registry.get(selected.profile.engineId)
+        val streaming = prefs.getBoolean(StreamingSettings.ENABLED, true) && engine is StreamingSpeechEngine
+        val voiceCommands = prefs.getBoolean(VoiceCommands.PREF_KEY, false)
         val preview = streaming && prefs.getBoolean(StreamingSettings.PREVIEW, true)
         livePreview.text = ""; livePreview.visibility = android.view.View.GONE
         busy = true; recording.set(true); settingsState(); record.isEnabled = true
-        renderRecord(true); status.text = "Escuchando... (máximo 60 s)"
+        renderRecord(true); record.keepScreenOn = true; status.text = if (streaming) "Escuchando... (máximo 5 min)" else "Escuchando... (máximo 60 s)"
         executor.execute {
             val outcome = runCatching {
                 lease.use {
-                runDictation(registry.get(selected.profile.engineId), selected.language, selected.files, punctuation, dictionary, streaming,
+                runDictation(engine, selected.language, selected.files, punctuation, dictionary, streaming, voiceCommands,
                     { recording.get() }, { destroyed },
                     {
                         recording.set(false)
-                        runOnUiThread { if (!destroyed) { record.isEnabled = false; status.text = "Finalizando dictado..." } }
+                        runOnUiThread { if (!destroyed) { record.isEnabled = false; record.keepScreenOn = false; status.text = "Finalizando dictado..." } }
                     },
                     { text -> if (preview) runOnUiThread {
                         if (!destroyed && busy) {
@@ -767,9 +779,9 @@ class MainActivity : Activity() {
             }
             runOnUiThread {
                 if (!destroyed) {
-                    recording.set(false); busy = false; renderRecord(false); settingsState()
+                    recording.set(false); busy = false; record.keepScreenOn = false; renderRecord(false); settingsState()
                     livePreview.text = ""; livePreview.visibility = android.view.View.GONE
-                    outcome.onSuccess { result.setText(it.text); status.text = if (it.text.isBlank()) "No se detectó voz." else "Transcripción terminada · cierre " + it.finalizationMs + " ms" + when (it.modelReused) { true -> " · modelo reutilizado"; false -> " · modelo cargado"; null -> "" } }
+                    outcome.onSuccess { result.setText(it.text); status.text = if (it.text.isEmpty()) "No se detectó voz." else "Transcripción terminada · cierre " + it.finalizationMs + " ms" + when (it.modelReused) { true -> " · modelo reutilizado"; false -> " · modelo cargado"; null -> "" } }
                         .onFailure { status.text = "Error: ${it.message ?: it.javaClass.simpleName}" }
                 }
             }

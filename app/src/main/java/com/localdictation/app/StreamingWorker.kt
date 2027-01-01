@@ -19,17 +19,22 @@ internal object StreamingSettings {
     const val ENABLED = "streaming_enabled"
     const val PREVIEW = "streaming_preview"
     const val BLOCK = 5120 // 320 ms at 16 kHz
-    const val MAX_AUDIO_SAMPLES = 16000 * 60
+    const val SAMPLE_RATE = 16000
+    const val BATCH_SECONDS = 60
+    const val LIVE_SECONDS = 300
+    const val MAX_PENDING_BLOCKS = BATCH_SECONDS * SAMPLE_RATE / BLOCK + 2
+    fun durationSeconds(streaming: Boolean) = if (streaming) LIVE_SECONDS else BATCH_SECONDS
+    fun maxSamples(streaming: Boolean) = SAMPLE_RATE * durationSeconds(streaming)
 }
 
-/** Capture never waits for inference. Queue capacity fits the entire existing 60 s limit.
+/** Capture never waits for inference. Backlog is capped independently of session duration.
  * The worker alone creates, calls and frees the native session. */
 internal class StreamingWorker(
     open: () -> LiveSpeechSession,
     private val cancelled: () -> Boolean,
     private val preview: (String) -> Unit
 ) : Closeable {
-    private val queue = ArrayBlockingQueue<FloatArray>(StreamingSettings.MAX_AUDIO_SAMPLES / StreamingSettings.BLOCK + 3)
+    private val queue = ArrayBlockingQueue<FloatArray>(StreamingSettings.MAX_PENDING_BLOCKS + 1)
     private val stop = FloatArray(0)
     private val closed = AtomicBoolean(false)
     private val ending = AtomicBoolean(false)
@@ -59,7 +64,10 @@ internal class StreamingWorker(
         check(block.isNotEmpty() && block.size <= StreamingSettings.BLOCK)
         check(!ending.get() && !closed.get() && !cancelled()) { "Dictado cancelado" }
         if (task.isDone) await() // propagates model/decoder errors promptly
-        check(queue.offer(block)) { "Cola de audio llena" }
+        // The single producer reserves a slot for the end marker, even under load.
+        check(queue.remainingCapacity() > 1 && queue.offer(block)) {
+            "El modelo no puede seguir el ritmo del audio. Probá un dictado más corto."
+        }
     }
     fun finish(): String {
         check(ending.compareAndSet(false, true)) { "Sesión finalizada" }

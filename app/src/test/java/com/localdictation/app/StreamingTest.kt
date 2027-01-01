@@ -109,4 +109,33 @@ class StreamingTest {
         assertTrue(closed.get())
         assertFalse(finalized.get())
     }
+    @Test fun recordingLimitIsFiveMinutesOnlyForStreaming() {
+        assertEquals(16000 * 300, StreamingSettings.maxSamples(true))
+        assertEquals(16000 * 60, StreamingSettings.maxSamples(false))
+        assertTrue(StreamingSettings.MAX_PENDING_BLOCKS * StreamingSettings.BLOCK <
+            StreamingSettings.maxSamples(true))
+    }
+
+    @Test fun boundedBacklogReservesEndMarker() {
+        val entered = CountDownLatch(1)
+        val release = CountDownLatch(1)
+        val pushed = java.util.concurrent.atomic.AtomicInteger()
+        StreamingWorker({
+            entered.countDown()
+            check(release.await(5, TimeUnit.SECONDS))
+            object : LiveSpeechSession {
+                override fun push(samples: FloatArray): String { pushed.incrementAndGet(); return "" }
+                override fun finish() = "done"
+                override fun close() {}
+            }
+        }, { false }, {}).use { worker ->
+            try {
+                assertTrue(entered.await(5, TimeUnit.SECONDS))
+                repeat(StreamingSettings.MAX_PENDING_BLOCKS) { worker.submit(floatArrayOf(1f)) }
+                assertTrue(runCatching { worker.submit(floatArrayOf(2f)) }.isFailure)
+            } finally { release.countDown() }
+            assertEquals("done", worker.finish())
+            assertEquals(StreamingSettings.MAX_PENDING_BLOCKS, pushed.get())
+        }
+    }
 }
