@@ -3,7 +3,7 @@
 - Local-first: la inferencia reside exclusivamente en el equipo. El audio no viaja a servidor.
 - Android como primer cliente (Kotlin + JNI); escritorio después.
 - SpeechEngine es el límite entre motor y aplicación. Los paquetes compatibles con un runtime pueden cambiarse mediante datos; nuevos formatos/runtime requieren un adaptador y una versión de app. No se ejecutará código descargado arbitrariamente.
-- Sin servidor en MVP. Sincronización optativa de diccionario, preferencias e historial (solo texto) se evaluará más adelante.
+- Sin servidor en MVP. Sin historial por decisión del usuario. La sincronización opcional de diccionario y preferencias no es prioritaria.
 - No guardar grabaciones por defecto. Los modelos son archivos privados. Evitar campos de contraseña, no enviar mensajes automáticamente.
 
 ## Camino hacia MVP diario
@@ -15,6 +15,7 @@
 5. Diccionario: reglas locales optativas tras la puntuación (implementado en 0.6.0); bias del motor queda para una evaluación futura. No incorporar historial.
 6. Actualizaciones públicas de GitHub con verificación de SHA-256, versión y firma, instalación confirmada por Android (0.7.0).
 7. Escritorio y sincronización opcional, sin inferencia remota.
+8. Revisión pendiente de las alertas de Google Play Protect: [plan de diagnóstico y apelación](play-protect.md).
 
 ## Criterios de aceptación
 
