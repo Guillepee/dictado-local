@@ -16,6 +16,11 @@ class EngineRegistry(engines: List<SpeechEngine>) {
     fun get(id: String): SpeechEngine = requireNotNull(byId[id]) { "Motor no instalado: $id" }
 }
 
+/** Register bundled adapters here; both UI entry points resolve the model's engine ID. */
+internal object VoiceEngines {
+    fun createRegistry() = EngineRegistry(listOf(TinyAsrEngine()))
+}
+
 interface CacheAwareEngine { val lastModelReused: Boolean? }
 
 class TinyAsrEngine : StreamingSpeechEngine, CacheAwareEngine {

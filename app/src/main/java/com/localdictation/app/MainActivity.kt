@@ -37,12 +37,11 @@ class MainActivity : Activity() {
     private lateinit var recordLabel: TextView
     private lateinit var result: EditText
     private lateinit var livePreview: TextView
-    private lateinit var language: EditText
-    private lateinit var models: ModelFiles
+    private lateinit var language: Button
+    private val library by lazy { ModelLibrary(this) }
     private lateinit var modelButton: Button
     private lateinit var vadButton: Button
-    private lateinit var downloadAsrButton: Button
-    private lateinit var downloadVadButton: Button
+    private lateinit var catalogButton: Button
     private lateinit var downloadAllButton: Button
     private lateinit var floatingButton: Button
     private lateinit var settingsButton: Button
@@ -52,13 +51,12 @@ class MainActivity : Activity() {
     private var expandedSection: String? = null
     private var returnToDictation: (() -> Unit)? = null
     private var backCallback: android.window.OnBackInvokedCallback? = null
-    private val registry = EngineRegistry(listOf(TinyAsrEngine()))
+    private val registry = VoiceEngines.createRegistry()
     private val updates by lazy { UpdateController(this) }
     private val prefs by lazy { getSharedPreferences("dictation", MODE_PRIVATE) }
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        val dir = File(filesDir, "models").apply { mkdirs() }
-        models = ModelFiles(File(dir, "asr.tzf"), File(dir, "vad.onnx"))
+        // ModelLibrary creates the private directory and preserves the existing files.
         val blue = getColor(R.color.voice_blue)
         val ink = getColor(R.color.voice_ink)
         val surface = getColor(R.color.voice_surface)
@@ -279,8 +277,6 @@ class MainActivity : Activity() {
         }
         returnToDictation = {
             if (settingsVisible) {
-                val lang = language.text.toString().trim().ifBlank { "es" }
-                prefs.edit().putString("language", lang).apply()
                 val keyboard = getSystemService(INPUT_METHOD_SERVICE) as android.view.inputmethod.InputMethodManager
                 keyboard.hideSoftInputFromWindow(settingsPage.windowToken, 0)
                 if (Build.VERSION.SDK_INT >= 33) {
@@ -333,12 +329,7 @@ class MainActivity : Activity() {
 
         val dictationCard = card("dictation", "Dictado", "Idioma, puntuación y streaming", R.drawable.voice_settings_mic)
         dictationCard.addView(label("Idioma").apply { setTypeface(typeface, Typeface.BOLD) })
-        language = EditText(this).apply {
-            hint = "Código de idioma (es, en...)"; setSingleLine(true)
-            setText(prefs.getString("language", "es"))
-            background = rounded(Color.WHITE, 12); setPadding(dp(12), dp(12), dp(12), dp(12))
-            setTextColor(ink); textSize = 16f
-        }
+        language = button("Seleccionar idioma") { chooseLanguage() }
         action(dictationCard, language)
         val punctuationToggle = Switch(this).apply {
             isChecked = PunctuationMode.fromPreference(prefs.getString(PunctuationMode.PREF_KEY, null)) == PunctuationMode.NATURAL
@@ -378,16 +369,18 @@ class MainActivity : Activity() {
             setTextColor(blue); setTypeface(typeface, Typeface.BOLD)
         }
         modelsCard.addView(modelStatus)
-        modelButton = button("Importar o reemplazar ASR") { pick(1) }
-        vadButton = button("Importar o reemplazar VAD") { pick(2) }
-        downloadAllButton = button("Descargar modelos necesarios", primary = true) {
-            downloadModels(listOfNotNull(ModelDownload.ASR.takeUnless { models.acoustic.isFile }, ModelDownload.VAD.takeUnless { models.vad.isFile }))
+        catalogButton = button("Catálogo de modelos", primary = true) { showCatalog() }
+        downloadAllButton = button("Instalar modelo seleccionado") {
+            val profile = library.selection().profile
+            if (profile.custom && !library.installed(profile)) pick(1)
+            else downloadProfile(profile, replace = false, activate = true)
         }
-        downloadAsrButton = button("Descargar TinyASR") { downloadModels(listOf(ModelDownload.ASR)) }
-        downloadVadButton = button("Descargar Silero VAD") { downloadModels(listOf(ModelDownload.VAD)) }
+        modelButton = button("Importar modelo personalizado") { pick(1) }
+        vadButton = button("Administrar Silero VAD") { showVadOptions() }
         action(modelsCard, downloadAllButton)
-        action(modelsCard, downloadAsrButton); action(modelsCard, downloadVadButton)
-        action(modelsCard, modelButton); action(modelsCard, vadButton)
+        action(modelsCard, catalogButton)
+        action(modelsCard, modelButton)
+        action(modelsCard, vadButton)
         val memoryCard = card("performance", "Rendimiento", "Caché y uso de memoria RAM", R.drawable.voice_settings_speed)
         memoryCard.addView(detail("Mantener el modelo en RAM acelera el inicio del siguiente dictado."))
         val cacheButton = button("") {}
@@ -441,7 +434,7 @@ class MainActivity : Activity() {
         layout.requestFocus()
         if (savedInstanceState?.getBoolean("settings_visible") == true) {
             showSettings(savedInstanceState.getString("settings_section"))
-        } else if (savedInstanceState == null && !(models.acoustic.isFile && models.vad.isFile)) {
+        } else if (savedInstanceState == null && !library.selection().ready) {
             showSettings("models")
         }
         settingsState()
@@ -457,22 +450,145 @@ class MainActivity : Activity() {
 
     private fun settingsState() {
         if (::floatingButton.isInitialized) updateFloatingState()
-        record.isEnabled = !busy && models.acoustic.isFile && models.vad.isFile
+        val selected = library.selection()
+        val profile = selected.profile
+        val installed = selected.ready
+        record.isEnabled = !busy && installed
         settingsButton.isEnabled = !busy
+        catalogButton.isEnabled = !busy
         modelButton.isEnabled = !busy; vadButton.isEnabled = !busy; language.isEnabled = !busy
-        downloadAllButton.isEnabled = !busy && !(models.acoustic.isFile && models.vad.isFile)
-        val installed = models.acoustic.isFile && models.vad.isFile
+        language.text = ModelCatalog.languageName(selected.language) + " (" + selected.language + ")"
+        downloadAllButton.isEnabled = !busy && !installed
         downloadAllButton.visibility = if (installed) View.GONE else View.VISIBLE
-        downloadAllButton.text = "Descargar modelos necesarios (hasta 34 MB)"
-        modelStatus.text = if (installed) "Modelos instalados · Listos para dictar" else "Faltan modelos por instalar"
-        modelSummary.text = if (installed) "TinyASR + Silero VAD · Instalados" else "Faltan modelos por instalar"
+        downloadAllButton.text = if (profile.custom && !library.installed(profile)) "Importar modelo personalizado" else "Instalar archivos necesarios"
+        modelStatus.text = if (installed) "Activo: " + profile.title + " · " + profile.engineId
+            else "Seleccionado: " + profile.title + " · Faltan archivos"
+        modelSummary.text = if (installed) "Activo · " + ModelCatalog.languageName(selected.language)
+            else "Faltan archivos por instalar"
         val modelState = if (expandedSection == "models") "Expandido. Tocá para contraer." else "Contraído. Tocá para expandir."
         modelHeader.contentDescription = "Modelos de reconocimiento. " + modelSummary.text + ". " + modelState
-        downloadAsrButton.isEnabled = !busy; downloadVadButton.isEnabled = !busy
-        downloadAsrButton.text = if (models.acoustic.isFile) "Volver a descargar TinyASR (32 MB)" else "Descargar TinyASR (32 MB)"
-        downloadVadButton.text = if (models.vad.isFile) "Volver a descargar Silero VAD (2 MB)" else "Descargar Silero VAD (2 MB)"
-        status.text = if (models.acoustic.isFile && models.vad.isFile) "Listo para dictar · Sin conexión" else "Instalá los modelos desde Ajustes."
+        status.text = if (installed) "Listo para dictar · Sin conexión" else "Instalá los modelos desde Ajustes."
     }
+
+    private fun showCatalog() {
+        if (!busy) ModelCatalogDialog(this, library) { showModelOptions(it) }.show()
+    }
+
+    private fun showModelOptions(profile: ModelPackage) {
+        if (busy) return
+        val installed = library.installed(profile)
+        val active = library.selection().profile.id == profile.id
+        val choices = mutableListOf<Pair<String, () -> Unit>>()
+        fun option(label: String, action: () -> Unit) { choices.add(label to action) }
+        if (installed && !active && library.vad.isFile) option("Activar este modelo") { activateProfile(profile) }
+        if (installed && !library.vad.isFile) option("Descargar VAD y activar") {
+            downloadProfile(profile, replace = false, activate = true)
+        }
+        if (active && library.selection().ready) option("Elegir idioma") { chooseLanguage() }
+        if (profile.custom) option(if (installed) "Reemplazar archivo personalizado" else "Importar archivo .tzf") { pick(1) }
+        else option(if (installed) "Volver a descargar" else "Descargar y activar (~" + profile.sizeMb + " MB)") {
+            downloadProfile(profile, replace = installed, activate = !installed || active)
+        }
+        if (installed && !active) option("Eliminar descarga") {
+            AlertDialog.Builder(this).setTitle("¿Eliminar este paquete?")
+                .setMessage(profile.title + "\nNo se elimina Silero VAD ni el modelo activo.")
+                .setPositiveButton("Eliminar") { _, _ ->
+                    runCatching { library.remove(profile) }
+                        .onSuccess { settingsState(); showCatalog() }
+                        .onFailure { Toast.makeText(this, it.message ?: "No se pudo eliminar", Toast.LENGTH_LONG).show() }
+                }
+                .setNegativeButton("Cancelar", null).show()
+        }
+        val title = profile.title + if (active) " · Seleccionado" else ""
+        AlertDialog.Builder(this).setTitle(title)
+            .setItems(choices.map { it.first }.toTypedArray()) { _, which -> choices[which].second() }
+            .setNegativeButton("Volver al catálogo") { _, _ -> showCatalog() }.show()
+    }
+
+    private fun activateProfile(profile: ModelPackage) {
+        if (busy) return
+        val token = ModelAccess.gate.write()
+        if (token == null) {
+            Toast.makeText(this, "Esperá a que termine el dictado actual.", Toast.LENGTH_SHORT).show()
+            return
+        }
+        busy = true; settingsState(); modelStatus.text = "Verificando compatibilidad..."
+        executor.execute {
+            val error = runCatching {
+                token.use {
+                    validateAndActivate(profile)
+                }
+            }.exceptionOrNull()
+            runOnUiThread {
+                if (!destroyed) {
+                    busy = false; settingsState()
+                    if (error != null) modelStatus.text = "No se pudo activar: " + (error.message ?: "Modelo incompatible")
+                    else Toast.makeText(this, "Modelo activo: " + profile.title, Toast.LENGTH_SHORT).show()
+                }
+            }
+        }
+    }
+
+    private fun validateAndActivate(profile: ModelPackage) {
+        // Abort before changing preferences if the bundled runtime cannot load this package.
+        val files = profile.files(library.root)
+        require(files.acoustic.isFile && files.vad.isFile) { "Faltan archivos del modelo." }
+        check(profile.engineId == "tinyasr") { "Motor no disponible." }
+        TinyAsrModelCache.acquire(files).use { /* Check the model can load; cache owns the pointer. */ }
+        library.select(profile)
+    }
+
+    private fun chooseLanguage() {
+        if (busy) return
+        val selected = library.selection()
+        if (selected.profile.custom) {
+            val input = EditText(this).apply {
+                setSingleLine(true); hint = "Código del idioma (es, en...)"; setText(selected.language)
+            }
+            val dialog = AlertDialog.Builder(this).setTitle("Idioma del modelo personalizado")
+                .setView(input).setNegativeButton("Cancelar", null).setPositiveButton("Guardar", null).create()
+            dialog.show()
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                val value = input.text.toString().trim().lowercase(java.util.Locale.ROOT)
+                if (!ModelCatalog.validLanguage(value)) input.error = "Ingresá un código válido."
+                else {
+                    library.setLanguage(value); settingsState(); dialog.dismiss()
+                }
+            }
+            return
+        }
+        val codes = selected.profile.languages
+        val labels = codes.map { ModelCatalog.languageName(it) + " (" + it + ")" }.toTypedArray()
+        AlertDialog.Builder(this).setTitle("Idioma del dictado")
+            .setSingleChoiceItems(labels, codes.indexOf(selected.language)) { dialog, index ->
+                library.setLanguage(codes[index]); settingsState(); dialog.dismiss()
+            }.setNegativeButton("Cerrar", null).show()
+    }
+
+    private fun showVadOptions() {
+        if (busy) return
+        AlertDialog.Builder(this).setTitle("Silero VAD · Compartido")
+            .setItems(arrayOf(if (library.vad.isFile) "Volver a descargar (2 MB)" else "Descargar (2 MB)", "Importar archivo ONNX")) { _, index ->
+                if (index == 0) installDownloads(listOf(ModelDownload.VAD to library.vad), null) else pick(2)
+            }.setNegativeButton("Cerrar", null).show()
+    }
+
+    private fun downloadProfile(profile: ModelPackage, replace: Boolean, activate: Boolean) {
+        val items = mutableListOf<Pair<ModelDownload, File>>()
+        val files = profile.files(library.root)
+        if (!files.acoustic.isFile || replace) {
+            val download = profile.download
+            if (download == null) { pick(1); return }
+            items.add(download to files.acoustic)
+        }
+        if (!library.vad.isFile) items.add(ModelDownload.VAD to library.vad)
+        if (items.isEmpty()) {
+            if (activate) activateProfile(profile)
+            return
+        }
+        installDownloads(items, profile.takeIf { activate })
+    }
+
     private fun updateFloatingState() {
         val manager = getSystemService(ACCESSIBILITY_SERVICE) as AccessibilityManager
         val component = ComponentName(this, DictationAccessibilityService::class.java)
@@ -509,23 +625,31 @@ class MainActivity : Activity() {
         if (requestCode == 11 && grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED) configureFloating()
     }
 
-    private fun downloadModels(items: List<ModelDownload>) {
+    private fun installDownloads(items: List<Pair<ModelDownload, File>>, activate: ModelPackage?) {
         if (busy || items.isEmpty()) return
+        val token = ModelAccess.gate.write()
+        if (token == null) {
+            Toast.makeText(this, "Esperá a que termine el dictado actual.", Toast.LENGTH_SHORT).show()
+            return
+        }
         busy = true; settingsState(); status.text = "Preparando descarga..."; modelStatus.text = status.text
         executor.execute {
             val error = runCatching {
-                for (item in items) {
-                    val target = if (item == ModelDownload.ASR) models.acoustic else models.vad
-                    ModelDownloader.install(item, target, { destroyed }) { progress ->
-                        runOnUiThread { if (!destroyed) { status.text = "${item.title}: $progress"; modelStatus.text = status.text } }
+                token.use {
+                    for ((item, target) in items) {
+                        ModelDownloader.install(item, target, { destroyed }) { progress ->
+                            runOnUiThread { if (!destroyed) { status.text = "${item.title}: $progress"; modelStatus.text = status.text } }
+                        }
+                        TinyAsrModelCache.invalidate()
                     }
-                    TinyAsrModelCache.invalidate()
+                    if (activate != null) validateAndActivate(activate)
                 }
             }.exceptionOrNull()
             runOnUiThread {
                 if (!destroyed) {
                     busy = false; settingsState()
                     if (error != null) { status.text = "No se pudo descargar: ${error.message ?: "Comprobá la conexión y reintentá."}"; modelStatus.text = status.text }
+                    else if (activate != null) Toast.makeText(this, "Modelo instalado y activo", Toast.LENGTH_SHORT).show()
                 }
             }
         }
@@ -539,11 +663,19 @@ class MainActivity : Activity() {
         if (updates.onActivityResult(requestCode)) return
         if (resultCode != RESULT_OK || requestCode !in 1..2) return
         val uri = data?.data ?: return
-        val target = if (requestCode == 1) models.acoustic else models.vad
+        if (busy) return
+        val token = ModelAccess.gate.write()
+        if (token == null) {
+            Toast.makeText(this, "Esperá a que termine el dictado actual.", Toast.LENGTH_SHORT).show()
+            return
+        }
+        val target = if (requestCode == 1) ModelCatalog.custom.files(library.root).acoustic else library.vad
         busy = true; settingsState(); status.text = "Importando..."; modelStatus.text = status.text
         executor.execute {
-            val tmp = File(target.parentFile, target.name + ".tmp")
             val error = runCatching {
+                token.use {
+                    val tmp = File.createTempFile("import-", if (requestCode == 1) ".tzf" else ".onnx", library.root)
+                    try {
                 val input = requireNotNull(contentResolver.openInputStream(uri))
                 BufferedInputStream(input).use { raw ->
                     raw.mark(2); val gz = raw.read() == 31 && raw.read() == 139; raw.reset()
@@ -553,6 +685,7 @@ class MainActivity : Activity() {
                             val buf = ByteArray(65536); var total = 0L
                             while (true) {
                                 val n = stream.read(buf); if (n < 0) break
+                                check(!destroyed) { "Importación cancelada" }
                                 total += n; require(total <= 256L * 1024 * 1024) { "Archivo demasiado grande" }
                                 out.write(buf, 0, n)
                             }
@@ -560,10 +693,24 @@ class MainActivity : Activity() {
                         }
                     }
                 }
-                check(tmp.renameTo(target)) { "No se pudo instalar el archivo" }
+                check(!destroyed) { "Importación cancelada" }
+                // Validate a user-supplied replacement against the other installed file when possible.
+                val other = if (requestCode == 1) library.vad else library.selection().files.acoustic
+                if (other.isFile) {
+                    TinyAsrModelCache.invalidate()
+                    val asr = if (requestCode == 1) tmp else other
+                    val vad = if (requestCode == 1) other else tmp
+                    val handle = NativeTinyAsr.loadModels(asr.absolutePath, vad.absolutePath)
+                    check(handle != 0L) { "Archivo incompatible con TinyASR" }
+                    NativeTinyAsr.freeModels(handle)
+                }
+                java.nio.file.Files.move(tmp.toPath(), target.toPath(),
+                    java.nio.file.StandardCopyOption.ATOMIC_MOVE, java.nio.file.StandardCopyOption.REPLACE_EXISTING)
                 TinyAsrModelCache.invalidate()
+                if (requestCode == 1 && library.vad.isFile) library.select(ModelCatalog.custom)
+                    } finally { tmp.delete() }
+                }
             }.exceptionOrNull()
-            tmp.delete()
             runOnUiThread { if (!destroyed) { busy = false; settingsState(); error?.let { status.text = "Error: ${it.message}"; modelStatus.text = status.text } } }
         }
     }
@@ -572,8 +719,11 @@ class MainActivity : Activity() {
         if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
             requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), 10); return
         }
-        val lang = language.text.toString().trim().ifBlank { "es" }
-        prefs.edit().putString("language",lang).apply()
+        val lease = runCatching { library.beginSession() }.getOrElse {
+            status.text = it.message ?: "Modelo no disponible."
+            return
+        }
+        val selected = lease.selection
         val punctuation = PunctuationMode.fromPreference(prefs.getString(PunctuationMode.PREF_KEY, null))
         val dictionary = DictionaryPreferences(prefs).snapshot()
         val streaming = prefs.getBoolean(StreamingSettings.ENABLED, true)
@@ -583,7 +733,8 @@ class MainActivity : Activity() {
         renderRecord(true); status.text = "Escuchando... (máximo 60 s)"
         executor.execute {
             val outcome = runCatching {
-                runDictation(registry.get("tinyasr"), lang, models, punctuation, dictionary, streaming,
+                lease.use {
+                runDictation(registry.get(selected.profile.engineId), selected.language, selected.files, punctuation, dictionary, streaming,
                     { recording.get() }, { destroyed },
                     {
                         recording.set(false)
@@ -595,6 +746,7 @@ class MainActivity : Activity() {
                             livePreview.visibility = if (text.isBlank()) android.view.View.GONE else android.view.View.VISIBLE
                         }
                     } })
+                }
             }
             runOnUiThread {
                 if (!destroyed) {
@@ -612,7 +764,6 @@ class MainActivity : Activity() {
         if (settingsVisible) returnToDictation?.invoke() else super.onBackPressed()
     }
     override fun onSaveInstanceState(outState: Bundle) {
-        if (settingsVisible) prefs.edit().putString("language", language.text.toString().trim().ifBlank { "es" }).apply()
         outState.putBoolean("settings_visible", settingsVisible)
         outState.putString("settings_section", expandedSection)
         super.onSaveInstanceState(outState)

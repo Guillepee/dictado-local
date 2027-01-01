@@ -10,15 +10,15 @@ import java.security.MessageDigest
 import java.util.zip.GZIPInputStream
 import java.util.Locale
 
-/** Built-in, verified catalog. No arbitrary executable code, no upload or audio input. */
-enum class ModelDownload(val title: String, val filename: String, val sha256: String) {
-    ASR("TinyASR", "en-es-it-pt.tzf.gz", "7f2dcfcf16abd076769291aff538afa48ae08697c1ec69b90c7b9896f28b2e20"),
-    VAD("Silero VAD", "silero_vad.onnx.gz", "4f4fd094f7d05a852d037c5c190c91fd2c0b87047f4f788da63ad7322e7fbc13");
-
+/** Only catalog entries and the shared VAD are downloadable. */
+internal data class ModelDownload(val title: String, val filename: String, val sha256: String) {
     val url: URL get() = URL("https://huggingface.co/TelegramMessenger/TinyASR/resolve/main/models/$filename")
+    companion object {
+        val VAD = ModelDownload("Silero VAD", "silero_vad.onnx.gz", "4f4fd094f7d05a852d037c5c190c91fd2c0b87047f4f788da63ad7322e7fbc13")
+    }
 }
 
-object ModelDownloader {
+internal object ModelDownloader {
     private const val MAX_BYTES = 256L * 1024 * 1024
 
     fun install(model: ModelDownload, target: File, cancelled: () -> Boolean, progress: (String) -> Unit) {

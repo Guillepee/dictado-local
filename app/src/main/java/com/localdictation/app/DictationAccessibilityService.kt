@@ -29,7 +29,6 @@ import android.widget.LinearLayout
 import android.widget.Toast
 import android.widget.TextView
 import android.text.TextUtils
-import java.io.File
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
 
@@ -41,7 +40,8 @@ class DictationAccessibilityService : AccessibilityService() {
     private val main = Handler(Looper.getMainLooper())
     private val executor = Executors.newSingleThreadExecutor()
     private val recording = AtomicBoolean(false)
-    private val registry = EngineRegistry(listOf(TinyAsrEngine()))
+    private val registry = VoiceEngines.createRegistry()
+    private val library by lazy { ModelLibrary(this) }
     private lateinit var wm: WindowManager
     private var overlay: LinearLayout? = null
     private var primary: Button? = null
@@ -110,11 +110,6 @@ class DictationAccessibilityService : AccessibilityService() {
         main.post(refresh)
     }
 
-    private fun models(): ModelFiles {
-        val dir = File(filesDir, "models")
-        return ModelFiles(File(dir, "asr.tzf"), File(dir, "vad.onnx"))
-    }
-
     private fun eligibleEditor(): EditorInfo? {
         if (!connected || Build.VERSION.SDK_INT < 33) return null
         val keyguard = getSystemService(KEYGUARD_SERVICE) as KeyguardManager
@@ -153,8 +148,7 @@ class DictationAccessibilityService : AccessibilityService() {
             hideOverlay()
             return
         }
-        val files = models()
-        if (!files.acoustic.isFile || !files.vad.isFile) { cancelSession(); hideOverlay(); return }
+        if (!library.selection().ready) { cancelSession(); hideOverlay(); return }
         session?.let {
             if (it.generation != generation || it.packageName != editor.packageName) cancelSession()
         }
@@ -440,10 +434,12 @@ class DictationAccessibilityService : AccessibilityService() {
             toast("Abrí Voice y concedé permiso de micrófono.")
             return
         }
-        val files = models()
-        if (!files.acoustic.isFile || !files.vad.isFile) return
+        val lease = runCatching { library.beginSession() }.getOrElse {
+            toast(it.message ?: "Modelo no disponible.")
+            return
+        }
+        val selected = lease.selection
         val prefs = getSharedPreferences("dictation", MODE_PRIVATE)
-        val lang = prefs.getString("language", "es") ?: "es"
         val punctuation = PunctuationMode.fromPreference(prefs.getString(PunctuationMode.PREF_KEY, null))
         val dictionary = DictionaryPreferences(prefs).snapshot()
         val streaming = prefs.getBoolean(StreamingSettings.ENABLED, true)
@@ -455,7 +451,8 @@ class DictationAccessibilityService : AccessibilityService() {
         renderPhase()
         executor.execute {
             val outcome = runCatching {
-                runDictation(registry.get("tinyasr"), lang, files, punctuation, dictionary, streaming,
+                lease.use {
+                runDictation(registry.get(selected.profile.engineId), selected.language, selected.files, punctuation, dictionary, streaming,
                     { recording.get() }, { current.cancelled.get() },
                     {
                         recording.set(false)
@@ -466,6 +463,7 @@ class DictationAccessibilityService : AccessibilityService() {
                             current.generation == generation && eligibleEditor()?.packageName == current.packageName &&
                             keyboardBounds() != null) showPreview(text)
                     } }).text
+                }
             }
             main.post {
                 if (session !== current) return@post

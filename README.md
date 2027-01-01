@@ -2,7 +2,7 @@
 
 Proyecto personal de dictado offline, Android primero. No necesita servidor, cuenta ni suscripción. Anteriormente Dictado Local.
 
-## Estado: 0.11.0 (ajustes de navegación)
+## Estado: 0.12.0 (catálogo de modelos)
 
 - Ajustes en una pantalla independiente, secciones plegables (solo una abierta a la vez), navegación de regreso al dictado y acceso directo a actualizaciones.
 
@@ -14,7 +14,13 @@ Proyecto personal de dictado offline, Android primero. No necesita servidor, cue
 - Transcripción local de una grabación completa, texto editable y copia manual.
 - Sin almacenamiento de audio en disco. No hay backend. El permiso INTERNET se utiliza para descargar modelos desde Hugging Face y buscar/descargar actualizaciones públicas desde GitHub.
 
-Aún no es sustituto diario de Wispr Flow: faltan catálogo de motores y pruebas de calidad. La versión 0.1.0 compiló y fue probada por el usuario en un Moto G56: reconocimiento rápido y funcional. El usuario también confirmó el funcionamiento de la descarga en la versión 0.2.0. La versión 0.3.0 fue probada con éxito por el usuario dictando en ChatGPT. El usuario confirmó que el botón arrastrable de 0.4.0 funciona en WhatsApp; 0.4.1 centra geométricamente el cuadrado de detener. La versión 0.5.0 incorpora una opción de puntuación natural para español: al unir fragmentos de TinyASR, omite un punto final intermedio si la pausa estimada es de hasta 0,75 segundos, preservando signos de interrogación, exclamación, puntos suspensivos, abreviaturas y el punto final del dictado. Si se desactiva la opción se conserva el resultado original. No añade otro modelo ni servidor. Es una heurística; hay que ajustar el umbral con dictados reales.
+El catálogo incorpora paquetes de TinyASR; integrar otros formatos y probar la calidad en distintos idiomas sigue pendiente. La versión 0.1.0 compiló y fue probada por el usuario en un Moto G56: reconocimiento rápido y funcional. El usuario también confirmó el funcionamiento de la descarga en la versión 0.2.0. La versión 0.3.0 fue probada con éxito por el usuario dictando en ChatGPT. El usuario confirmó que el botón arrastrable de 0.4.0 funciona en WhatsApp; 0.4.1 centra geométricamente el cuadrado de detener. La versión 0.5.0 incorpora una opción de puntuación natural para español: al unir fragmentos de TinyASR, omite un punto final intermedio si la pausa estimada es de hasta 0,75 segundos, preservando signos de interrogación, exclamación, puntos suspensivos, abreviaturas y el punto final del dictado. Si se desactiva la opción se conserva el resultado original. No añade otro modelo ni servidor. Es una heurística; hay que ajustar el umbral con dictados reales.
+
+## Catálogo de modelos
+
+En Ajustes → Modelos de reconocimiento → Catálogo de modelos se pueden buscar 38 paquetes oficiales TinyASR por idioma o código, descargar/activar, cambiar entre paquetes instalados y eliminar los que no están activos. El paquete de español/inglés/italiano/portugués utiliza el mismo archivo privado asr.tzf de versiones anteriores: no se mueve ni se descarga de nuevo. El resto tiene archivos independientes. Silero VAD se conserva como archivo compartido. La activación comprueba que el runtime cargue el paquete antes de cambiar el modelo seleccionado. El idioma elegido se guarda por paquete y se aplica también al dictado flotante. El catálogo está incluido en la aplicación, no requiere conexión para consultarlo.
+
+Los hashes SHA-256 de los archivos comprimidos corresponden a los publicados en [el manifiesto oficial](https://huggingface.co/TelegramMessenger/TinyASR/blob/main/checkpoints/manifest.json); los tamaños aproximados provienen del [directorio de modelos](https://huggingface.co/TelegramMessenger/TinyASR/tree/main/models). Los archivos se descargan únicamente cuando se solicita. No hay inferencia remota. La importación manual .tzf/.tzf.gz tiene un espacio personalizado independiente y conserva los paquetes oficiales; no ejecuta código descargado. Si el modelo anterior era una importación manual de otros idiomas, conviene importarlo nuevamente en ese espacio; el archivo anterior queda intacto. Nuevas arquitecturas como Whisper requieren un adaptador de motor en una nueva versión de Voice.
 
 ## Diccionario personalizado
 

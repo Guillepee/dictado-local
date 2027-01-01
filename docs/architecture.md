@@ -11,7 +11,7 @@
 1. Compilar y probar APK arm64 en Moto G56; medir latencia, RAM, exactitud en español rioplatense.
 2. Sesión streaming optativa de TinyASR implementada (0.8.0); captura en bloques de 320 ms, inferencia en hilo separado, vista previa reversible, confirmación final, cancelación y liberación confinada al hilo. Caché de una sola pareja de modelos en el proceso (0.9.0), compartida en ambos modos, con cesión exclusiva, vencimiento configurable tras la liberación, invalidación de archivos, presión de memoria y liberación manual. Solo se conserva el modelo; todas las sesiones de audio son nuevas.
 3. UI global propia con AccessibilityService, botón de dictado y permisos explícitos, preservar texto y selección. Evaluar alternativa IME. Validar Android 13–16 y restricciones de micrófono/foreground.
-4. Gestor de paquetes: manifiesto (motor, versión, licencia, hash, idioma), importación atómica, catálogo, activación y eliminación; preferencia local.
+4. Gestor de paquetes (0.12.0): catálogo local de 38 paquetes TinyASR oficiales con hashes/idiomas, selección persistente compartida, validación de carga, importación en espacio personalizado y eliminación de paquetes no activos. Se preserva asr.tzf; Silero VAD es compartido. Las operaciones de archivos no se superponen a sesiones de reconocimiento. Otros runtimes requieren un adaptador registrado.
 5. Diccionario: reglas locales optativas tras la puntuación (implementado en 0.6.0); bias del motor queda para una evaluación futura. No incorporar historial.
 6. Actualizaciones públicas de GitHub con verificación de SHA-256, versión y firma, instalación confirmada por Android (0.7.0).
 7. Escritorio y sincronización opcional, sin inferencia remota.
