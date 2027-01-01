@@ -615,8 +615,6 @@ class MainActivity : Activity() {
         floatingButton.isEnabled = !busy && Build.VERSION.SDK_INT >= 33
         floatingButton.isActivated = enabled
         floatingButton.text = if (enabled) "Flotante activo" else "Activar flotante"
-        floatingButton.setCompoundDrawablesRelativeWithIntrinsicBounds(
-            0, if (enabled) R.drawable.voice_floating_active else R.drawable.voice_floating_window, 0, 0)
     }
 
     private fun configureFloating() {
