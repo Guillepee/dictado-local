@@ -347,14 +347,26 @@ class MainActivity : Activity() {
         dictationCard.addView(label("Idioma").apply { setTypeface(typeface, Typeface.BOLD) })
         language = button("Seleccionar idioma") { chooseLanguage() }
         action(dictationCard, language)
-        val punctuationToggle = Switch(this).apply {
-            isChecked = PunctuationMode.fromPreference(prefs.getString(PunctuationMode.PREF_KEY, null)) == PunctuationMode.NATURAL
-            setOnCheckedChangeListener { _, checked ->
-                prefs.edit().putString(PunctuationMode.PREF_KEY,
-                    (if (checked) PunctuationMode.NATURAL else PunctuationMode.ORIGINAL).name).apply()
-            }
+        val punctuationOptions = listOf(PunctuationMode.ORIGINAL, PunctuationMode.NATURAL, PunctuationMode.FLUID)
+        val punctuationButton = button("") {}
+        fun updatePunctuationLabel() {
+            val mode = PunctuationMode.fromPreference(prefs.getString(PunctuationMode.PREF_KEY, null))
+            punctuationButton.text = "Puntuación: " + mode.label
         }
-        dictationCard.addView(toggle("Puntuación natural", "Menos puntos por pausas breves (español).", punctuationToggle))
+        updatePunctuationLabel()
+        punctuationButton.setOnClickListener {
+            val current = PunctuationMode.fromPreference(prefs.getString(PunctuationMode.PREF_KEY, null))
+            AlertDialog.Builder(this).setTitle("Puntuación en español")
+                .setSingleChoiceItems(arrayOf("Original · sin ajustes", "Natural · pausas hasta 0,75 s",
+                    "Fluida · pausas hasta 1,5 s"), punctuationOptions.indexOf(current)) { dialog, index ->
+                    prefs.edit().putString(PunctuationMode.PREF_KEY, punctuationOptions[index].name).apply()
+                    updatePunctuationLabel()
+                    dialog.dismiss()
+                }
+                .setNegativeButton("Cerrar", null).show()
+        }
+        action(dictationCard, punctuationButton)
+        dictationCard.addView(detail("Fluida evita más puntos al hacer pausas para pensar. Solo se aplica al español."))
         val previewToggle = Switch(this).apply {
             isChecked = prefs.getBoolean(StreamingSettings.PREVIEW, true)
             isEnabled = prefs.getBoolean(StreamingSettings.ENABLED, true)
@@ -759,7 +771,9 @@ class MainActivity : Activity() {
         val preview = streaming && prefs.getBoolean(StreamingSettings.PREVIEW, true)
         livePreview.text = ""; livePreview.visibility = android.view.View.GONE
         busy = true; recording.set(true); settingsState(); record.isEnabled = true
-        renderRecord(true); record.keepScreenOn = true; status.text = if (streaming) "Escuchando... (máximo 5 min)" else "Escuchando... (máximo 60 s)"
+        renderRecord(true); record.keepScreenOn = true
+        status.text = (if (streaming) "Escuchando... (máximo 5 min)" else "Escuchando... (máximo 60 s)") +
+            if (voiceCommands && VoiceCommands.supportsLanguage(selected.language)) " · comandos activos" else ""
         executor.execute {
             val outcome = runCatching {
                 lease.use {

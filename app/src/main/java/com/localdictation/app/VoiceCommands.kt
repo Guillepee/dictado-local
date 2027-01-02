@@ -12,6 +12,7 @@ internal object VoiceCommands {
         "Comando dos puntos → :\nComando puntos suspensivos → …\n" +
         "Comando abrir interrogación → ¿\nComando cerrar interrogación → ?\n" +
         "Comando abrir exclamación → ¡\nComando cerrar exclamación → !\n\n" +
+        "También podés decir abrir/cerrar interrogante.\n\n" +
         "Las palabras de puntuación sin el prefijo comando se conservan como texto. " +
         "Los comandos solo modifican el dictado actual; no ejecutan acciones en otras apps."
 
@@ -20,7 +21,7 @@ internal object VoiceCommands {
     private val phrase = Regex(
         "(?<![$WORD])(?:(?:comando$SEP)?(nueva${SEP}l[ií]nea|nuevo${SEP}p[aá]rrafo)" +
             "|comando$SEP(punto${SEP}y${SEP}coma|puntos${SEP}suspensivos|dos${SEP}puntos|" +
-            "abrir${SEP}interrogaci[oó]n|cerrar${SEP}interrogaci[oó]n|abrir${SEP}exclamaci[oó]n|" +
+            "abrir${SEP}(?:interrogaci[oó]n|interrogante)|cerrar${SEP}(?:interrogaci[oó]n|interrogante)|abrir${SEP}exclamaci[oó]n|" +
             "cerrar${SEP}exclamaci[oó]n|coma|punto))(?![$WORD])[.,;:!?…]*",
         RegexOption.IGNORE_CASE
     )
@@ -31,19 +32,25 @@ internal object VoiceCommands {
         "nueva linea" to "\n", "nuevo parrafo" to "\n\n",
         "coma" to ",", "punto" to ".", "punto y coma" to ";", "dos puntos" to ":",
         "puntos suspensivos" to "…", "abrir interrogacion" to "¿", "cerrar interrogacion" to "?",
+        "abrir interrogante" to "¿", "cerrar interrogante" to "?",
         "abrir exclamacion" to "¡", "cerrar exclamacion" to "!"
     )
     private fun key(value: String): String = marks.replace(
         Normalizer.normalize(separators.replace(value, " ").lowercase(Locale.ROOT), Normalizer.Form.NFD), "")
 
+    fun supportsLanguage(language: String) = language.equals("es", true) || language.startsWith("es-", true)
+
     fun apply(text: String, language: String, enabled: Boolean): String {
-        if (!enabled || !(language.equals("es", true) || language.startsWith("es-", true))) return text
+        if (!enabled || !supportsLanguage(language)) return text
         val out = StringBuilder(text.length)
         var cursor = 0
         var prior: String? = null
         fun appendSegment(raw: String) {
-            val segment = if (prior?.endsWith('\n') == true || prior == "¿" || prior == "¡")
+            var segment = if (prior?.endsWith('\n') == true || prior == "¿" || prior == "¡")
                 raw.trimStart(' ', '\t') else raw
+            // TinyASR may already add the same opening mark to the next spoken words.
+            if (prior == "¿" && segment.startsWith("¿")) segment = segment.removePrefix("¿").trimStart(' ', '\t')
+            if (prior == "¡" && segment.startsWith("¡")) segment = segment.removePrefix("¡").trimStart(' ', '\t')
             if (segment.isNotEmpty() && prior?.let { it in listOf(",", ".", ";", ":", "…", "?", "!") } == true &&
                 segment.first().isLetterOrDigit()) out.append(' ')
             out.append(segment)

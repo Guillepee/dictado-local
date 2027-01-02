@@ -16,7 +16,8 @@
 6. Actualizaciones públicas de GitHub con verificación de SHA-256, versión y firma, instalación confirmada por Android (0.7.0).
 7. Escritorio y sincronización opcional, sin inferencia remota.
 8. Dictados largos (0.13.0): 300 s en streaming, cola acotada independientemente de la duración; comandos de formato optativos en español, aplicados antes del diccionario. Validar con dictados reales y apps externas.
-9. Revisión pendiente de las alertas de Google Play Protect: [plan de diagnóstico y apelación](play-protect.md).
+9. Puntuación española configurable (0.13.1): original, natural (0,75 s) y fluida (1,5 s). Heurística sobre marcas temporales y palabras de continuación; no sustituye al modelo ni garantiza la corrección gramatical. Validar con dictados reales.
+10. Revisión pendiente de las alertas de Google Play Protect: [plan de diagnóstico y apelación](play-protect.md).
 
 ## Criterios de aceptación
 

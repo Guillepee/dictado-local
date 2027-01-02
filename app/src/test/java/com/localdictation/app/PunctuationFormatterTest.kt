@@ -63,4 +63,27 @@ class PunctuationFormatterTest {
         assertEquals("Hola y. bueno que siga.", PunctuationFormatter.format(pieces,"es",PunctuationMode.NATURAL))
         assertEquals("", PunctuationFormatter.format(emptyList(),"es",PunctuationMode.NATURAL))
     }
+    @Test fun fluidModeKeepsMediumPauseButPreservesLongPause() {
+        val medium = listOf(listOf(word("Quiero.")), listOf(word("Que", 1.5, 1.8), word("sigamos.")))
+        assertEquals("Quiero. Que sigamos.", PunctuationFormatter.format(medium, "es", PunctuationMode.NATURAL))
+        assertEquals("Quiero que sigamos.", PunctuationFormatter.format(medium, "es", PunctuationMode.FLUID))
+        val long = listOf(listOf(word("Quiero.")), listOf(word("Que", 2.2, 2.5), word("sigamos.")))
+        assertEquals("Quiero. Que sigamos.", PunctuationFormatter.format(long, "es", PunctuationMode.FLUID))
+        assertEquals("Quiero. Que sigamos.", PunctuationFormatter.format(medium, "en", PunctuationMode.FLUID))
+    }
+
+    @Test fun rioplatenseContinuationAndPreviouslySavedPreferences() {
+        val words = listOf(listOf(word("Si.")), listOf(word("Vos", 0.8, 1.0), word("querés.")))
+        assertEquals("Si vos querés.", PunctuationFormatter.format(words, "es-AR", PunctuationMode.NATURAL))
+        assertEquals(PunctuationMode.NATURAL, PunctuationMode.fromPreference(null))
+        assertEquals(PunctuationMode.ORIGINAL, PunctuationMode.fromPreference("ORIGINAL"))
+        assertEquals(PunctuationMode.FLUID, PunctuationMode.fromPreference("FLUID"))
+    }
+
+    @Test fun fluidPreservesQuestionsAndNames() {
+        val question = listOf(listOf(word("Hola.")), listOf(word("¿Cómo estás?", 1.0, 1.2)))
+        assertEquals("Hola. ¿Cómo estás?", PunctuationFormatter.format(question, "es", PunctuationMode.FLUID))
+        val properName = listOf(listOf(word("Hablé"), word("con.", 0.3, 0.6)), listOf(word("Mariano.", 1.0, 1.2)))
+        assertEquals("Hablé con Mariano.", PunctuationFormatter.format(properName, "es", PunctuationMode.FLUID))
+    }
 }

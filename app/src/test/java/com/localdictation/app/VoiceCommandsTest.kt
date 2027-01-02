@@ -36,4 +36,10 @@ class VoiceCommandsTest {
         assertEquals("Nueva línea", VoiceCommands.apply("Nueva línea", "en", true))
         assertEquals("Hola\nMundo", VoiceCommands.apply("Hola NUEVA LINEA Mundo", "es-AR", true))
     }
+    @Test fun acceptsInterroganteAndDoesNotDoubleOpeningMarks() {
+        assertEquals("¿Cómo estás?", format("Comando Abrir interrogante. ¿Cómo estás?"))
+        assertEquals("¿Cómo estás?", format("Comando abrir interrogante. ¿Cómo estás? Comando cerrar interrogante."))
+        assertEquals("¡Hola!", format("Comando abrir exclamación. ¡Hola!"))
+        assertEquals("El interrogante sigue.", format("El interrogante sigue."))
+    }
 }

@@ -2,7 +2,10 @@
 
 Proyecto personal de dictado offline, Android primero. No necesita servidor, cuenta ni suscripción. Anteriormente Dictado Local.
 
-## Estado: 0.13.0 (dictados largos y comandos de voz)
+## Estado: 0.13.1 (puntuación configurable)
+
+- Ajustes → Dictado → Puntuación: Original (sin ajustes), Natural (pausas hasta 0,75 s, valor anterior) o Fluida (hasta 1,5 s). Conserva las preferencias existentes. Incluye más palabras comunes del español rioplatense; no modifica el modelo acústico.
+- Los comandos reconocen también «interrogante» y evitan duplicar signos de apertura producidos por el modelo. Se indica en pantalla cuando los comandos están activos durante el dictado.
 
 - Dictados de hasta 5 minutos con streaming; el modo clásico mantiene 60 segundos. El límite de cola de audio no aumenta con la duración.
 - Comandos de voz opcionales en español, en Ajustes → Dictado. Consulta la lista desde la app. Funcionan también en el flotante y no ejecutan acciones del sistema.
@@ -37,7 +40,7 @@ Por defecto se conserva el modelo TinyASR y Silero VAD cargados durante 2 minuto
 
 ## Comandos de voz
 
-Activar **Comandos de voz (español)** en Ajustes → Dictado. Está desactivado por defecto. Decir «nueva línea» o «nuevo párrafo» inserta saltos de línea. Para signos, decir «comando coma», «comando punto», «comando punto y coma», «comando dos puntos», «comando puntos suspensivos», «comando abrir interrogación», «comando cerrar interrogación», «comando abrir exclamación» o «comando cerrar exclamación». Se procesan localmente sobre la transcripción, antes del diccionario, tanto en la vista provisional como en el resultado definitivo. No ejecutan acciones del sistema ni envían mensajes. Las palabras de puntuación sin prefijo se mantienen literales. Si se quiere dictar literalmente las frases de formato, se debe desactivar la opción. La exactitud depende del texto reconocido por TinyASR.
+Activar **Comandos de voz (español)** en Ajustes → Dictado. Está desactivado por defecto. Decir «nueva línea» o «nuevo párrafo» inserta saltos de línea. Para signos, decir «comando coma», «comando punto», «comando punto y coma», «comando dos puntos», «comando puntos suspensivos», «comando abrir interrogación», «comando cerrar interrogación», «comando abrir exclamación» o «comando cerrar exclamación». Se procesan localmente sobre la transcripción, antes del diccionario, tanto en la vista provisional como en el resultado definitivo. No ejecutan acciones del sistema ni envían mensajes. Las palabras de puntuación sin prefijo se mantienen literales. Si se quiere dictar literalmente las frases de formato, se debe desactivar la opción. También admite «abrir interrogante» y «cerrar interrogante». La exactitud depende del texto reconocido por TinyASR.
 
 ## Dictado en streaming
 
