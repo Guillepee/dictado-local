@@ -2,7 +2,11 @@
 
 Proyecto personal de dictado offline, Android primero. No necesita servidor, cuenta ni suscripción. Anteriormente Dictado Local.
 
-## Estado: 0.13.1 (puntuación configurable)
+## Estado: 0.14.0 (sistema de diseño compartido)
+
+- VoiceDesign centraliza paleta, jerarquía tipográfica, espaciado, bordes, campos, botones, tarjetas, interruptores, listas y diálogos. Ver [sistema de diseño](docs/design-system.md).
+- Se migran inicio, ajustes, guía de comandos, diccionario, catálogo de modelos, actualizador, confirmaciones y flotante. Los mensajes de Android/Play Protect siguen perteneciendo al sistema operativo.
+- Iconografía Lucide original; rojo para grabación activa y eliminación. Se conserva el logo propio y la lógica de dictado.
 
 - Ajustes → Dictado → Puntuación: Original (sin ajustes), Natural (pausas hasta 0,75 s, valor anterior) o Fluida (hasta 1,5 s). Conserva las preferencias existentes. Incluye más palabras comunes del español rioplatense; no modifica el modelo acústico.
 - Los comandos reconocen también «interrogante» y evitan duplicar signos de apertura producidos por el modelo. Se indica en pantalla cuando los comandos están activos durante el dictado.

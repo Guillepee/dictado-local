@@ -7,9 +7,7 @@ import android.content.Intent
 import android.net.Uri
 import android.provider.Settings
 import android.view.View
-import android.widget.Button
 import android.widget.LinearLayout
-import android.widget.TextView
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
 
@@ -58,25 +56,31 @@ internal class UpdateController(private val activity: Activity) {
     @Suppress("DEPRECATION")
     fun show() {
         if (destroyed || dialog?.isShowing == true) return
-        val panel = LinearLayout(activity).apply {
-            orientation = LinearLayout.VERTICAL
-            val p = (24 * resources.displayMetrics.density).toInt()
-            setPadding(p, p / 2, p, p)
+        val design = VoiceDesign(activity)
+        val panel = design.panel(vertical = VoiceDesign.Space.M)
+        val status = design.text("Versión instalada: " + service.installed.versionName, VoiceDesign.TextRole.BODY)
+        panel.addView(status)
+        val progress = android.widget.ProgressBar(activity, null, android.R.attr.progressBarStyleHorizontal).apply {
+            isIndeterminate = true
+            indeterminateTintList = android.content.res.ColorStateList.valueOf(design.blue)
+            progressTintList = android.content.res.ColorStateList.valueOf(design.blue)
+            visibility = View.GONE
         }
-        val status = TextView(activity).apply {
-            text = "Versión instalada: " + service.installed.versionName
-            panel.addView(this)
-        }
-        val check = Button(activity).apply { text = "Volver a buscar"; visibility = View.GONE; panel.addView(this) }
-        val update = Button(activity).apply { text = "Actualizar ahora"; visibility = View.GONE; panel.addView(this) }
+        panel.addView(progress, LinearLayout.LayoutParams(-1, -2).apply { topMargin = design.dp(12) })
+        val check = design.button("Volver a buscar").apply { visibility = View.GONE }
+        val update = design.button("Actualizar ahora", VoiceDesign.Action.PRIMARY).apply { visibility = View.GONE }
+        design.addAction(panel, check)
+        design.addAction(panel, update)
         var available: AvailableUpdate? = null
         var downloaded: AvailableUpdate? = null
-        val d = AlertDialog.Builder(activity).setTitle("Actualizaciones").setView(panel)
+        val d = design.dialog().setTitle("Actualizaciones").setView(panel)
             .setNegativeButton("Cerrar", null).create()
         dialog = d
         fun isCurrent() = !destroyed && dialog === d && d.isShowing
 
         fun lock(locked: Boolean) {
+            progress.visibility = if (locked) View.VISIBLE else View.GONE
+            if (locked) { progress.isIndeterminate = true; progress.progress = 0 }
             check.isEnabled = !locked
             update.isEnabled = !locked
             check.visibility = if (available == null && !locked) View.VISIBLE else View.GONE
@@ -143,7 +147,11 @@ internal class UpdateController(private val activity: Activity) {
                 } else {
                     service.download(release, { cancel.get() || destroyed }) { percent ->
                         activity.runOnUiThread {
-                            if (isCurrent() && !cancel.get()) status.text = "Descargando… $percent%"
+                            if (isCurrent() && !cancel.get()) {
+                                status.text = "Descargando… $percent%"
+                                progress.isIndeterminate = false
+                                progress.progress = percent.coerceIn(0, 100)
+                            }
                         }
                     }
                 }

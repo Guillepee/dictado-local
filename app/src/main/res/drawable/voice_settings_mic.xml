@@ -1,1 +1,14 @@
-<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24"><path android:fillColor="#00000000" android:strokeColor="#1746D1" android:strokeWidth="1.8" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M9,5 Q9,2 12,2 Q15,2 15,5 V11 Q15,14 12,14 Q9,14 9,11 Z M5,10 V11 Q5,18 12,18 Q19,18 19,11 V10 M12,18 V22 M8,22 H16"/></vector>
+<!-- Lucide 0.456.0: mic. ISC License; see res/raw/lucide_license.txt. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp" android:height="24dp"
+    android:viewportWidth="24" android:viewportHeight="24">
+    <path android:fillColor="#00000000" android:strokeColor="@color/voice_blue"
+        android:strokeWidth="2" android:strokeLineCap="round" android:strokeLineJoin="round"
+        android:pathData="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/>
+    <path android:fillColor="#00000000" android:strokeColor="@color/voice_blue"
+        android:strokeWidth="2" android:strokeLineCap="round" android:strokeLineJoin="round"
+        android:pathData="M19 10v2a7 7 0 0 1-14 0v-2"/>
+    <path android:fillColor="#00000000" android:strokeColor="@color/voice_blue"
+        android:strokeWidth="2" android:strokeLineCap="round" android:strokeLineJoin="round"
+        android:pathData="M12 19 L12 22"/>
+</vector>

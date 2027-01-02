@@ -1,25 +1,54 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <!-- Voice palette. All app-owned UI uses these semantic color roles. -->
     <color name="voice_blue">#1746D1</color>
     <color name="voice_ink">#0B0D12</color>
     <color name="voice_surface">#EFF2F6</color>
+    <color name="voice_canvas">#FFFFFF</color>
+    <color name="voice_muted">#526176</color>
+    <color name="voice_disabled">#68758A</color>
+    <color name="voice_border">#CBD2DC</color>
+    <color name="voice_soft">#EAF0FF</color>
+    <color name="voice_danger">#A72C2F</color>
+    <color name="voice_pressed">#1035A6</color>
+    <color name="voice_inactive">#B9C6E6</color>
+    <color name="voice_ripple">#221746D1</color>
+    <color name="voice_track_active">#B6C8FA</color>
     <style name="Theme.Voice" parent="@android:style/Theme.Material.Light.NoActionBar">
         <item name="android:buttonStyle">@style/Widget.Voice.Button</item>
+        <item name="android:alertDialogTheme">@style/Theme.Voice.Dialog</item>
+        <item name="android:fontFamily">sans-serif</item>
+        <item name="android:textColorPrimary">@color/voice_ink</item>
+        <item name="android:textColorSecondary">@color/voice_muted</item>
         <item name="android:colorAccent">@color/voice_blue</item>
         <item name="android:colorControlActivated">@color/voice_blue</item>
-        <item name="android:statusBarColor">#FFFFFF</item>
+        <item name="android:statusBarColor">@color/voice_canvas</item>
         <item name="android:windowLightStatusBar">true</item>
-        <item name="android:navigationBarColor">#FFFFFF</item>
+        <item name="android:navigationBarColor">@color/voice_canvas</item>
         <item name="android:windowLightNavigationBar">true</item>
-        <item name="android:windowBackground">#FFFFFF</item>
+        <item name="android:windowBackground">@color/voice_canvas</item>
     </style>
+    <style name="Theme.Voice.Dialog" parent="@android:style/Theme.Material.Light.Dialog.Alert">
+        <item name="android:fontFamily">sans-serif</item>
+        <item name="android:textColorPrimary">@color/voice_ink</item>
+        <item name="android:textColorSecondary">@color/voice_muted</item>
+        <item name="android:colorAccent">@color/voice_blue</item>
+        <item name="android:colorControlActivated">@color/voice_blue</item>
+        <item name="android:colorBackground">@color/voice_canvas</item>
+        <item name="android:windowBackground">@drawable/voice_dialog_background</item>
+        <item name="android:windowMinWidthMajor">65%</item>
+        <item name="android:windowMinWidthMinor">90%</item>
+    </style>
+    <!-- Native fallback; VoiceDesign applies the same roles to concrete buttons. -->
     <style name="Widget.Voice.Button" parent="@android:style/Widget.Material.Light.Button">
         <item name="android:background">@drawable/voice_button_background</item>
         <item name="android:textColor">@color/voice_button_text</item>
         <item name="android:textAllCaps">false</item>
+        <item name="android:textStyle">bold</item>
+        <item name="android:textSize">15sp</item>
         <item name="android:minHeight">48dp</item>
-        <item name="android:paddingLeft">14dp</item>
-        <item name="android:paddingRight">14dp</item>
+        <item name="android:paddingLeft">12dp</item>
+        <item name="android:paddingRight">12dp</item>
         <item name="android:stateListAnimator">@null</item>
     </style>
 </resources>

@@ -5,11 +5,8 @@ import android.accessibilityservice.AccessibilityService
 import android.accessibilityservice.InputMethod
 import android.app.KeyguardManager
 import android.content.pm.PackageManager
-import android.graphics.Color
 import android.graphics.PixelFormat
 import android.graphics.Rect
-import android.graphics.drawable.GradientDrawable
-import android.graphics.drawable.InsetDrawable
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
@@ -155,12 +152,11 @@ class DictationAccessibilityService : AccessibilityService() {
         showOverlay(keyboard)
     }
 
-    private fun dp(n: Int) = (n * resources.displayMetrics.density + 0.5f).toInt()
+    private val design by lazy { VoiceDesign(this) }
+    private fun dp(n: Int) = design.dp(n)
 
     // A 44dp visible circle inside a 48dp touch target. The same slot can hold an app logo later.
-    private fun circle(color: Int, inset: Int = 2) = InsetDrawable(
-        GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(color) }, dp(inset)
-    )
+    private fun circle(color: Int, inset: Int = 2) = design.circle(color, inset)
 
     private fun screenArea(): Rect {
         val metrics = wm.currentWindowMetrics
@@ -264,26 +260,14 @@ class DictationAccessibilityService : AccessibilityService() {
                 gravity = Gravity.CENTER_VERTICAL
                 elevation = dp(4).toFloat()
             }
-            fun button(label: String, description: String, onClick: () -> Unit) = Button(this).apply {
-                text = label
-                contentDescription = description
-                isAllCaps = false
-                textSize = 20f
-                gravity = Gravity.CENTER
-                minWidth = 0; minimumWidth = 0; minHeight = 0; minimumHeight = 0
-                setPadding(0, 0, 0, 0)
-                setTextColor(Color.WHITE)
-                background = circle(getColor(R.color.voice_blue))
-                isFocusable = false
-                setOnClickListener { onClick() }
-            }
-            primary = button("", "Iniciar dictado; arrastrar para mover") { handlePrimary() }.apply {
+            primary = design.overlayButton("", "Iniciar dictado; arrastrar para mover") { handlePrimary() }.apply {
                 foreground = null
                 foregroundGravity = Gravity.CENTER
             }
-            cancel = button("×", "Cancelar dictado") { cancelSession(); renderPhase() }.apply {
-                textSize = 18f
-                background = circle(Color.rgb(70, 70, 70), 3)
+            cancel = design.overlayButton("", "Cancelar dictado") { cancelSession(); renderPhase() }.apply {
+                background = circle(design.muted, 3)
+                foreground = getDrawable(R.drawable.voice_close)?.mutate()?.apply { setTint(design.canvas) }
+                foregroundGravity = Gravity.CENTER
                 visibility = View.GONE
             }
             panel.addView(cancel, LinearLayout.LayoutParams(dp(40), dp(40)))
@@ -326,20 +310,16 @@ class DictationAccessibilityService : AccessibilityService() {
                 Phase.PROCESSING -> "Procesando dictado; arrastrar para mover"
             }
             val color = when (phase) {
-                Phase.IDLE -> getColor(R.color.voice_blue)
-                Phase.RECORDING -> if (active) Color.rgb(167, 44, 47) else Color.DKGRAY
-                Phase.PROCESSING -> Color.DKGRAY
+                Phase.IDLE -> design.blue
+                Phase.RECORDING -> if (active) design.danger else design.muted
+                Phase.PROCESSING -> design.muted
             }
             // Remain touchable while processing so dragging still works.
             if (tag != color) {
                 background = circle(color)
                 foreground = when {
-                    phase == Phase.IDLE -> getDrawable(R.drawable.voice_mark)?.mutate()?.apply { setTint(Color.WHITE) }
-                    phase == Phase.RECORDING && active -> GradientDrawable().apply {
-                        shape = GradientDrawable.RECTANGLE
-                        setColor(Color.WHITE)
-                        setSize(dp(10), dp(10))
-                    }
+                    phase == Phase.IDLE -> getDrawable(R.drawable.voice_mark)?.mutate()?.apply { setTint(design.canvas) }
+                    phase == Phase.RECORDING && active -> design.stopSquare(10)
                     else -> null
                 }
                 tag = color
@@ -359,12 +339,11 @@ class DictationAccessibilityService : AccessibilityService() {
         val value = if (text.length > 150) "… " + text.takeLast(150) else text
         if (previewView == null) {
             val view = TextView(this).apply {
-                setTextColor(Color.WHITE)
-                textSize = 13f
+                design.typography(this, VoiceDesign.TextRole.DETAIL, design.canvas)
                 maxLines = 3
                 ellipsize = TextUtils.TruncateAt.END
                 setPadding(dp(10), dp(6), dp(10), dp(6))
-                background = GradientDrawable().apply { setColor(getColor(R.color.voice_ink)); cornerRadius = dp(12).toFloat() }
+                background = design.rounded(design.ink, VoiceDesign.Radius.CONTROL)
                 importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
                 this.text = value
             }

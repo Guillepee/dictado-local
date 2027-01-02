@@ -1,15 +1,11 @@
 package com.localdictation.app
 
 import android.app.Activity
-import android.app.AlertDialog
 import android.text.Editable
 import android.text.TextWatcher
 import android.view.WindowManager
-import android.widget.ArrayAdapter
-import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.ListView
-import android.widget.TextView
 import java.text.Normalizer
 import java.util.Locale
 
@@ -20,26 +16,21 @@ internal class ModelCatalogDialog(
     private val onChoose: (ModelPackage) -> Unit
 ) {
     fun show() {
-        val density = activity.resources.displayMetrics.density
-        fun dp(value: Int) = (value * density + 0.5f).toInt()
-        val panel = LinearLayout(activity).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(18), dp(4), dp(18), dp(8))
-            isFocusableInTouchMode = true
-        }
-        val search = EditText(activity).apply {
-            hint = "Buscar por idioma o código"
-            setSingleLine(true)
+        val design = VoiceDesign(activity)
+        val panel = design.panel().apply { isFocusableInTouchMode = true }
+        val search = design.field("Buscar por idioma o código").apply {
             inputType = android.text.InputType.TYPE_CLASS_TEXT
         }
         panel.addView(search, LinearLayout.LayoutParams(-1, -2))
-        val count = TextView(activity).apply {
-            setPadding(0, dp(8), 0, dp(8)); textSize = 13f
-            setTextColor(activity.getColor(R.color.voice_blue))
+        val count = design.text("", VoiceDesign.TextRole.DETAIL, design.blue).apply {
+            setPadding(0, design.dp(8), 0, design.dp(8))
         }
         panel.addView(count)
-        val list = ListView(activity)
-        val height = minOf(dp(340), (activity.resources.displayMetrics.heightPixels * 0.42f).toInt())
+        val list = ListView(activity).apply {
+            divider = android.graphics.drawable.ColorDrawable(design.border)
+            dividerHeight = design.dp(1)
+        }
+        val height = minOf(design.dp(340), (activity.resources.displayMetrics.heightPixels * 0.42f).toInt())
         panel.addView(list, LinearLayout.LayoutParams(-1, height))
         val active = library.selection()
         val ordered = ModelCatalog.packages.sortedWith(
@@ -75,7 +66,7 @@ internal class ModelCatalogDialog(
                     .contains(query)
             }
             count.text = displayed.size.toString() + if (displayed.size == 1) " paquete" else " paquetes"
-            list.adapter = ArrayAdapter(activity, android.R.layout.simple_list_item_1, displayed.map(::describe))
+            list.adapter = design.catalogAdapter(displayed.map(::describe))
         }
         filter("")
         search.addTextChangedListener(object : TextWatcher {
@@ -83,7 +74,7 @@ internal class ModelCatalogDialog(
             override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) { filter(s?.toString().orEmpty()) }
             override fun afterTextChanged(s: Editable?) {}
         })
-        val dialog = AlertDialog.Builder(activity).setTitle("Catálogo de modelos")
+        val dialog = design.dialog().setTitle("Catálogo de modelos")
             .setView(panel).setNegativeButton("Cerrar", null).create()
         list.setOnItemClickListener { _, _, position, _ ->
             val selected = displayed.getOrNull(position) ?: return@setOnItemClickListener

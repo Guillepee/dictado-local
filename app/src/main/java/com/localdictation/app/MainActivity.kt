@@ -1,10 +1,6 @@
 package com.localdictation.app
 
 import android.Manifest
-import android.graphics.Color
-import android.graphics.Typeface
-import android.graphics.drawable.GradientDrawable
-import android.graphics.drawable.StateListDrawable
 import android.view.Gravity
 import android.view.View
 import android.app.AlertDialog
@@ -51,51 +47,32 @@ class MainActivity : Activity() {
     private var expandedSection: String? = null
     private var returnToDictation: (() -> Unit)? = null
     private var backCallback: android.window.OnBackInvokedCallback? = null
+    private val design by lazy { VoiceDesign(this) }
     private val registry = VoiceEngines.createRegistry()
     private val updates by lazy { UpdateController(this) }
     private val prefs by lazy { getSharedPreferences("dictation", MODE_PRIVATE) }
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         // ModelLibrary creates the private directory and preserves the existing files.
-        val blue = getColor(R.color.voice_blue)
-        val ink = getColor(R.color.voice_ink)
-        val surface = getColor(R.color.voice_surface)
-        fun dp(value: Int) = (value * resources.displayMetrics.density + 0.5f).toInt()
-        fun rounded(color: Int, radius: Int) = GradientDrawable().apply {
-            setColor(color); cornerRadius = dp(radius).toFloat()
-        }
+        val blue = design.blue
+        val ink = design.ink
+        val surface = design.surface
+        fun dp(value: Int) = design.dp(value)
         val layout = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(24), dp(24), dp(24), dp(24))
-            setBackgroundColor(Color.WHITE)
+            setBackgroundColor(design.canvas)
             isFocusableInTouchMode = true
         }
-        fun label(s: String) = TextView(this).apply { text = s; textSize = 16f; setTextColor(ink) }
-        fun button(s: String, primary: Boolean = false, cb: () -> Unit) = Button(this).apply {
-            text = s; isAllCaps = false; minHeight = dp(48); minimumHeight = dp(48)
-            textSize = 15f; setTypeface(typeface, Typeface.BOLD)
-            setPadding(dp(14), dp(10), dp(14), dp(10))
-            val enabledBg = if (primary) blue else Color.WHITE
-            val disabledBg = if (primary) 0xFFDFE5F0.toInt() else 0xFFF6F7F9.toInt()
-            background = android.graphics.drawable.RippleDrawable(
-                android.content.res.ColorStateList.valueOf(if (primary) 0x33FFFFFF else 0x221746D1),
-                StateListDrawable().apply {
-                    addState(intArrayOf(-android.R.attr.state_enabled), rounded(disabledBg, 12))
-                    addState(intArrayOf(), rounded(enabledBg, 12))
-                }, null)
-            setTextColor(android.content.res.ColorStateList(
-                arrayOf(intArrayOf(-android.R.attr.state_enabled), intArrayOf()),
-                intArrayOf(0xFF68758A.toInt(), if (primary) Color.WHITE else blue)))
-            elevation = 0f; stateListAnimator = null
-            setOnClickListener { cb() }
-        }
-        fun detail(s: String) = label(s).apply {
-            textSize = 14f; setTextColor(0xFF526176.toInt())
-            setPadding(0, 0, 0, dp(8))
+        fun label(s: String) = design.text(s)
+        fun button(s: String, primary: Boolean = false, cb: () -> Unit) =
+            design.button(s, if (primary) VoiceDesign.Action.PRIMARY else VoiceDesign.Action.SECONDARY, cb)
+        fun detail(s: String) = design.text(s, VoiceDesign.TextRole.DETAIL).apply {
+            setPadding(0, 0, 0, dp(VoiceDesign.Space.S))
         }
         // Both screens use the same views and preferences; no activity restart on navigation.
         val settingsPage = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL; setBackgroundColor(Color.WHITE)
+            orientation = LinearLayout.VERTICAL; setBackgroundColor(design.canvas)
             isFocusableInTouchMode = true
         }
         val settings = LinearLayout(this).apply {
@@ -106,9 +83,7 @@ class MainActivity : Activity() {
             isFillViewport = true; addView(settings)
             clipToPadding = false; isVerticalScrollBarEnabled = false
         }
-        data class Section(val outer: LinearLayout, val header: LinearLayout, val body: LinearLayout,
-                           val arrow: ImageView, val description: TextView, val title: String)
-        val sections = linkedMapOf<String, Section>()
+        val sections = linkedMapOf<String, VoiceDesign.SectionViews>()
 
         fun selectSection(key: String?, scrollTo: Boolean = false) {
             expandedSection = key
@@ -131,77 +106,17 @@ class MainActivity : Activity() {
         }
 
         fun card(key: String, title: String, description: String, icon: Int): LinearLayout {
-            val outer = LinearLayout(this).apply {
-                orientation = LinearLayout.VERTICAL
-                background = rounded(surface, 18)
-            }
-            settings.addView(outer, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(12) })
-            val header = LinearLayout(this).apply {
-                orientation = LinearLayout.HORIZONTAL
-                gravity = Gravity.CENTER_VERTICAL
-                minimumHeight = dp(76)
-                setPadding(dp(14), dp(14), dp(14), dp(14))
-                background = android.graphics.drawable.RippleDrawable(
-                    android.content.res.ColorStateList.valueOf(0x221746D1), null, rounded(Color.WHITE, 18))
-                isClickable = true; isFocusable = true
-                importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_YES
-            }
-            outer.addView(header, LinearLayout.LayoutParams(-1, -2))
-            header.addView(ImageView(this).apply {
-                setImageResource(icon); setColorFilter(blue)
-                background = rounded(0xFFE0E8FF.toInt(), 12)
-                setPadding(dp(10), dp(10), dp(10), dp(10))
-                importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
-            }, LinearLayout.LayoutParams(dp(44), dp(44)).apply { marginEnd = dp(12) })
-            val subtitle = detail(description).apply { setPadding(0, dp(2), 0, 0) }
-            val copy = LinearLayout(this).apply {
-                orientation = LinearLayout.VERTICAL
-                importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
-                addView(label(title).apply { textSize = 17f; setTypeface(typeface, Typeface.BOLD) })
-                addView(subtitle)
-            }
-            header.addView(copy, LinearLayout.LayoutParams(0, -2, 1f))
-            val arrow = ImageView(this).apply {
-                setImageResource(R.drawable.voice_chevron); setColorFilter(blue)
-                importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
-            }
-            header.addView(arrow, LinearLayout.LayoutParams(dp(24), dp(24)).apply { marginStart = dp(10) })
-            val body = LinearLayout(this).apply {
-                orientation = LinearLayout.VERTICAL
-                setPadding(dp(16), dp(2), dp(16), dp(16))
-                visibility = View.GONE
-                addView(View(this@MainActivity).apply { setBackgroundColor(0xFFD8E0EC.toInt()) },
-                    LinearLayout.LayoutParams(-1, dp(1)).apply { bottomMargin = dp(12) })
-            }
-            outer.addView(body)
-            sections[key] = Section(outer, header, body, arrow, subtitle, title)
-            header.setOnClickListener { selectSection(if (expandedSection == key) null else key, scrollTo = true) }
-            return body
+            val section = design.section(title, description, icon)
+            settings.addView(section.outer, LinearLayout.LayoutParams(-1, -2).apply {
+                bottomMargin = dp(VoiceDesign.Space.M)
+            })
+            sections[key] = section
+            section.header.setOnClickListener { selectSection(if (expandedSection == key) null else key, scrollTo = true) }
+            return section.body
         }
-        fun action(parent: LinearLayout, control: View) {
-            parent.addView(control, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
-        }
-        fun toggle(title: String, description: String, control: Switch): LinearLayout {
-            return LinearLayout(this).apply {
-                orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
-                setPadding(0, dp(10), 0, dp(10))
-                val copy = LinearLayout(this@MainActivity).apply {
-                    orientation = LinearLayout.VERTICAL
-                    addView(label(title).apply { setTypeface(typeface, Typeface.BOLD) })
-                    addView(detail(description).apply { setPadding(0, dp(3), 0, 0) })
-                }
-                addView(copy, LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = dp(12) })
-                control.contentDescription = title
-                control.thumbTintList = android.content.res.ColorStateList(
-                    arrayOf(intArrayOf(-android.R.attr.state_enabled), intArrayOf(android.R.attr.state_checked), intArrayOf()),
-                    intArrayOf(0xFFCAD0DA.toInt(), blue, 0xFF8A95A6.toInt()))
-                control.trackTintList = android.content.res.ColorStateList(
-                    arrayOf(intArrayOf(-android.R.attr.state_enabled), intArrayOf(android.R.attr.state_checked), intArrayOf()),
-                    intArrayOf(0xFFE1E5EA.toInt(), 0xFFB6C8FA.toInt(), 0xFFD0D8E2.toInt()))
-                addView(control, LinearLayout.LayoutParams(-2, -2))
-                setOnClickListener { if (control.isEnabled) control.isChecked = !control.isChecked }
-            }
-        }
+        fun action(parent: LinearLayout, control: View) = design.addAction(parent, control)
+        fun toggle(title: String, description: String, control: Switch) =
+            design.toggle(title, description, control)
         fun centered(view: View, width: Int, height: Int, top: Int = 0, bottom: Int = 0) {
             layout.addView(view, LinearLayout.LayoutParams(width, height).apply {
                 gravity = Gravity.CENTER_HORIZONTAL; topMargin = dp(top); bottomMargin = dp(bottom)
@@ -211,58 +126,31 @@ class MainActivity : Activity() {
             setImageResource(R.drawable.voice_mark_header); setColorFilter(blue)
             importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
         }, dp(52), dp(52))
-        centered(label("Voice").apply {
-            textSize = 46f; gravity = Gravity.CENTER; setTypeface(Typeface.create("sans-serif-black", Typeface.NORMAL))
+        centered(design.text("Voice", VoiceDesign.TextRole.DISPLAY).apply {
+            gravity = Gravity.CENTER
             letterSpacing = -0.04f
         }, -1, -2, 0, 12)
-        status = label("").apply {
-            gravity = Gravity.CENTER; textSize = 15f
-            background = rounded(surface, 24)
+        status = design.text("", VoiceDesign.TextRole.DETAIL, ink).apply {
+            gravity = Gravity.CENTER
+            background = design.rounded(surface, VoiceDesign.Radius.DIALOG)
             setPadding(dp(16), dp(10), dp(16), dp(10))
             accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
         }
         centered(status, -1, -2, 0, 24)
         record = ImageButton(this).apply {
-            background = StateListDrawable().apply {
-                addState(intArrayOf(-android.R.attr.state_enabled), rounded(0xFFB9C6E6.toInt(), 100))
-                addState(intArrayOf(android.R.attr.state_pressed), rounded(0xFF1035A6.toInt(), 100))
-                addState(intArrayOf(), rounded(blue, 100))
-            }
+            background = design.recordBackground(false)
             setPadding(dp(22), dp(22), dp(22), dp(22))
             scaleType = ImageView.ScaleType.FIT_CENTER
             setOnClickListener { if (recording.get()) { recording.set(false); isEnabled = false } else start() }
         }
         centered(record, dp(144), dp(144))
-        recordLabel = label("").apply {
-            gravity = Gravity.CENTER; textSize = 21f; setTypeface(typeface, Typeface.BOLD)
+        recordLabel = design.text("", VoiceDesign.TextRole.TITLE).apply {
+            gravity = Gravity.CENTER
         }
         centered(recordLabel, -1, -2, 12, 20)
         renderRecord(false)
-        fun quickAction(button: Button, icon: Int) {
-            fun outline(fill: Int, stroke: Int) = rounded(fill, 14).apply {
-                setStroke(dp(2), stroke)
-            }
-            val colors = android.content.res.ColorStateList(
-                arrayOf(intArrayOf(-android.R.attr.state_enabled), intArrayOf()),
-                intArrayOf(0xFF667180.toInt(), blue))
-            button.backgroundTintList = null
-            button.background = android.graphics.drawable.RippleDrawable(
-                android.content.res.ColorStateList.valueOf(0x221746D1),
-                StateListDrawable().apply {
-                    addState(intArrayOf(-android.R.attr.state_enabled), outline(surface, 0xFFCBD2DC.toInt()))
-                    addState(intArrayOf(android.R.attr.state_activated), outline(0xFFEAF0FF.toInt(), blue))
-                    addState(intArrayOf(), outline(Color.WHITE, blue))
-                }, rounded(Color.WHITE, 14))
-            button.setTextColor(colors)
-            button.compoundDrawableTintList = colors
-            button.setCompoundDrawablesRelativeWithIntrinsicBounds(0, icon, 0, 0)
-            button.compoundDrawablePadding = dp(4)
-            button.gravity = Gravity.CENTER
-            button.textSize = 14f
-            button.setPadding(dp(8), dp(9), dp(8), dp(9))
-            button.minHeight = dp(68); button.minimumHeight = dp(68)
-            button.elevation = 0f; button.stateListAnimator = null
-        }
+        fun quickAction(button: Button, icon: Int) =
+            design.styleButton(button, VoiceDesign.Action.SECONDARY, icon)
         val quick = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -315,10 +203,8 @@ class MainActivity : Activity() {
             setTextColor(blue); setPadding(0, dp(16), 0, dp(8))
         }
         layout.addView(livePreview)
-        result = EditText(this).apply {
-            hint = "El texto aparecerá aquí"; minLines = 4; gravity = Gravity.TOP
-            textSize = 17f; setTextColor(ink); setHintTextColor(0xFF667180.toInt())
-            background = rounded(surface, 16); setPadding(dp(16), dp(16), dp(16), dp(16))
+        result = design.field("El texto aparecerá aquí", multiline = true).apply {
+            minLines = 4; gravity = Gravity.TOP
         }
         centered(result, -1, -2, 16, 8)
         layout.addView(button("Copiar texto", primary = true) {
@@ -332,19 +218,18 @@ class MainActivity : Activity() {
             setImageResource(R.drawable.voice_back); setColorFilter(blue)
             contentDescription = "Volver al dictado"
             scaleType = ImageView.ScaleType.CENTER
-            background = android.graphics.drawable.RippleDrawable(
-                android.content.res.ColorStateList.valueOf(0x221746D1), null, rounded(Color.WHITE, 24))
+            background = design.ripple(design.canvas, VoiceDesign.Radius.DIALOG)
             setOnClickListener { returnToDictation?.invoke() }
         }, LinearLayout.LayoutParams(dp(48), dp(48)).apply { marginEnd = dp(8) })
-        settingsHeader.addView(label("Ajustes").apply { textSize = 25f; setTypeface(typeface, Typeface.BOLD) },
+        settingsHeader.addView(design.text("Ajustes", VoiceDesign.TextRole.SCREEN),
             LinearLayout.LayoutParams(0, -2, 1f))
         settingsPage.addView(settingsHeader, LinearLayout.LayoutParams(-1, -2))
-        settingsPage.addView(View(this).apply { setBackgroundColor(0xFFE3E8F0.toInt()) },
+        settingsPage.addView(design.divider(),
             LinearLayout.LayoutParams(-1, dp(1)))
         settingsPage.addView(settingsScroll, LinearLayout.LayoutParams(-1, 0, 1f))
 
         val dictationCard = card("dictation", "Dictado", "Idioma, puntuación y streaming", R.drawable.voice_settings_mic)
-        dictationCard.addView(label("Idioma").apply { setTypeface(typeface, Typeface.BOLD) })
+        dictationCard.addView(design.text("Idioma", VoiceDesign.TextRole.HEADING))
         language = button("Seleccionar idioma") { chooseLanguage() }
         action(dictationCard, language)
         val punctuationOptions = listOf(PunctuationMode.ORIGINAL, PunctuationMode.NATURAL, PunctuationMode.FLUID)
@@ -356,7 +241,7 @@ class MainActivity : Activity() {
         updatePunctuationLabel()
         punctuationButton.setOnClickListener {
             val current = PunctuationMode.fromPreference(prefs.getString(PunctuationMode.PREF_KEY, null))
-            AlertDialog.Builder(this).setTitle("Puntuación en español")
+            design.dialog().setTitle("Puntuación en español")
                 .setSingleChoiceItems(arrayOf("Original · sin ajustes", "Natural · pausas hasta 0,75 s",
                     "Fluida · pausas hasta 1,5 s"), punctuationOptions.indexOf(current)) { dialog, index ->
                     prefs.edit().putString(PunctuationMode.PREF_KEY, punctuationOptions[index].name).apply()
@@ -387,8 +272,8 @@ class MainActivity : Activity() {
         }
         dictationCard.addView(toggle("Comandos de voz (español)", "Decí nueva línea, nuevo párrafo o comando coma/punto.", commandsToggle))
         action(dictationCard, button("Ver comandos de voz") {
-            AlertDialog.Builder(this).setTitle("Comandos de voz")
-                .setMessage(VoiceCommands.HELP).setPositiveButton("Cerrar", null).show()
+            design.dialog().setTitle("Comandos de voz")
+                .setView(design.commandGuide(VoiceCommands.HELP)).setPositiveButton("Cerrar", null).show()
         })
         dictationCard.addView(detail("Duración máxima: 5 minutos en streaming; 60 segundos en modo clásico."))
         val dictionary = DictionaryPreferences(prefs)
@@ -403,9 +288,7 @@ class MainActivity : Activity() {
         val modelSection = requireNotNull(sections["models"])
         modelSummary = modelSection.description
         modelHeader = modelSection.header
-        modelStatus = detail("").apply {
-            setTextColor(blue); setTypeface(typeface, Typeface.BOLD)
-        }
+        modelStatus = design.text("", VoiceDesign.TextRole.HEADING, blue).apply { setPadding(0, 0, 0, dp(8)) }
         modelsCard.addView(modelStatus)
         catalogButton = button("Catálogo de modelos", primary = true) { showCatalog() }
         downloadAllButton = button("Instalar modelo seleccionado") {
@@ -429,7 +312,7 @@ class MainActivity : Activity() {
         refreshCacheLabel()
         cacheButton.setOnClickListener {
             val current = ModelCacheSettings.normalize(prefs.getInt(ModelCacheSettings.PREF_KEY, ModelCacheSettings.DEFAULT_SECONDS))
-            AlertDialog.Builder(this)
+            design.dialog()
                 .setTitle("Mantener modelo en RAM")
                 .setSingleChoiceItems(ModelCacheSettings.options.map { ModelCacheSettings.label(it) }.toTypedArray(),
                     ModelCacheSettings.options.indexOf(current)) { dialog, which ->
@@ -456,7 +339,7 @@ class MainActivity : Activity() {
         selectSection(null)
 
         val root = FrameLayout(this).apply {
-            setBackgroundColor(Color.WHITE)
+            setBackgroundColor(design.canvas)
             addView(homeScroll, FrameLayout.LayoutParams(-1, -1))
             addView(settingsPage, FrameLayout.LayoutParams(-1, -1))
             if (Build.VERSION.SDK_INT >= 35) setOnApplyWindowInsetsListener { view, insets ->
@@ -479,9 +362,10 @@ class MainActivity : Activity() {
     }
     private fun renderRecord(active: Boolean) {
         val padding = ((if (active) 36 else 22) * resources.displayMetrics.density + 0.5f).toInt()
+        record.background = design.recordBackground(active)
         record.setPadding(padding, padding, padding, padding)
         record.setImageResource(if (active) R.drawable.voice_stop else R.drawable.voice_mark)
-        record.setColorFilter(Color.WHITE)
+        record.setColorFilter(design.canvas)
         record.contentDescription = if (active) "Terminar dictado" else "Empezar a dictar"
         recordLabel.text = record.contentDescription
     }
@@ -528,9 +412,9 @@ class MainActivity : Activity() {
             downloadProfile(profile, replace = installed, activate = !installed || active)
         }
         if (installed && !active) option("Eliminar descarga") {
-            AlertDialog.Builder(this).setTitle("¿Eliminar este paquete?")
+            design.dialog().setTitle("¿Eliminar este paquete?")
                 .setMessage(profile.title + "\nNo se elimina Silero VAD ni el modelo activo.")
-                .setPositiveButton("Eliminar") { _, _ ->
+                .setDestructiveButton("Eliminar") { _, _ ->
                     runCatching { library.remove(profile) }
                         .onSuccess { settingsState(); showCatalog() }
                         .onFailure { Toast.makeText(this, it.message ?: "No se pudo eliminar", Toast.LENGTH_LONG).show() }
@@ -538,7 +422,7 @@ class MainActivity : Activity() {
                 .setNegativeButton("Cancelar", null).show()
         }
         val title = profile.title + if (active) " · Seleccionado" else ""
-        AlertDialog.Builder(this).setTitle(title)
+        design.dialog().setTitle(title)
             .setItems(choices.map { it.first }.toTypedArray()) { _, which -> choices[which].second() }
             .setNegativeButton("Volver al catálogo") { _, _ -> showCatalog() }.show()
     }
@@ -580,11 +464,10 @@ class MainActivity : Activity() {
         if (busy) return
         val selected = library.selection()
         if (selected.profile.custom) {
-            val input = EditText(this).apply {
-                setSingleLine(true); hint = "Código del idioma (es, en...)"; setText(selected.language)
-            }
-            val dialog = AlertDialog.Builder(this).setTitle("Idioma del modelo personalizado")
-                .setView(input).setNegativeButton("Cancelar", null).setPositiveButton("Guardar", null).create()
+            val input = design.field("Código del idioma (es, en...)").apply { setText(selected.language) }
+            val panel = design.panel().apply { addView(input) }
+            val dialog = design.dialog().setTitle("Idioma del modelo personalizado")
+                .setView(panel).setNegativeButton("Cancelar", null).setPositiveButton("Guardar", null).create()
             dialog.show()
             dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
                 val value = input.text.toString().trim().lowercase(java.util.Locale.ROOT)
@@ -597,7 +480,7 @@ class MainActivity : Activity() {
         }
         val codes = selected.profile.languages
         val labels = codes.map { ModelCatalog.languageName(it) + " (" + it + ")" }.toTypedArray()
-        AlertDialog.Builder(this).setTitle("Idioma del dictado")
+        design.dialog().setTitle("Idioma del dictado")
             .setSingleChoiceItems(labels, codes.indexOf(selected.language)) { dialog, index ->
                 library.setLanguage(codes[index]); settingsState(); dialog.dismiss()
             }.setNegativeButton("Cerrar", null).show()
@@ -605,7 +488,7 @@ class MainActivity : Activity() {
 
     private fun showVadOptions() {
         if (busy) return
-        AlertDialog.Builder(this).setTitle("Silero VAD · Compartido")
+        design.dialog().setTitle("Silero VAD · Compartido")
             .setItems(arrayOf(if (library.vad.isFile) "Volver a descargar (2 MB)" else "Descargar (2 MB)", "Importar archivo ONNX")) { _, index ->
                 if (index == 0) installDownloads(listOf(ModelDownload.VAD to library.vad), null) else pick(2)
             }.setNegativeButton("Cerrar", null).show()
@@ -645,7 +528,7 @@ class MainActivity : Activity() {
             requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), 11)
             return
         }
-        AlertDialog.Builder(this)
+        design.dialog()
             .setTitle("Dictado en otras aplicaciones")
             .setMessage("Para mostrar el botón cuando escribís, habilitá Voice en Accesibilidad. El servicio detecta el campo enfocado e inserta únicamente el texto que dictás. No registra el contenido de otras aplicaciones, no guarda audio ni lo envía a Internet. Podés desactivarlo en cualquier momento.")
             .setPositiveButton("Abrir Accesibilidad") { _, _ -> startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
